@@ -69,7 +69,7 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   ("Filament NOT present", then QDE_004_005 on resume) once QIDI's touchscreen program replaced qbdisplay, and loaded
   again with `--box-dry` off. A tester's touchscreen stopped registering newly loaded filament. The first suspect is the
   lock's wrappers around QIDI's `E_LOAD`, `E_BOX` and `EXTRUDER_LOAD` (`rename_existing`); the other is a stale
-  tool-to-slot mapping (`value_tN`, not set by prints started from qbdisplay or this Fluidd). Test plan in
+  tool-to-slot mapping (`value_tN`, not set by prints started from qbdisplay before 0.6.3 or this Fluidd before build 16). Test plan in
   `docs/testing.md`. The README says to hold off.
 - **"Timer too close" on `mcu`** (the toolhead board), most of 9 shutdowns in 5 days (4 of the 5 shown), also with Plus4 Grease uninstalled. `mcu`
   alone resends and gets bad bytes (4208 / 30 in one print), so the toolhead cable and its connectors are the lead
@@ -84,7 +84,8 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   position (the Box tube pulling the filament in the sensor), so an opt-in `--flow-comp` is on hold; if built, it needs
   averaging, a two-point drill-bit calibration, tight limits and flexibles left off. The width card (Fluidd build 15)
   hasn't been tried on a printer yet.
-- **`GREASE_BOX_DRY` after a print:** QIDI sets `loaded_slot` to `slot16` at the end of every print with the filament
-  still in the toolhead (CharlyBrownFR, 2026-11-26). If `last_load_slot` changes too, the "filament in the toolhead"
-  check misses it. Read both on a printer after a Box print before changing the macro.
+- **`GREASE_BOX_DRY` after a print:** QIDI can report `slot16` or `slot-1` with a Box's filament still in the toolhead
+  (CharlyBrownFR, 2026-11-26), so from 0.15.1 filament at the toolhead counts as the Box's unless QIDI names another
+  Box. Not tried on a printer yet; the owner's slicer unloads at print end, so his toolhead is empty afterwards.
+- **Fluidd build 16's tool-mapping dialog** hasn't been opened on a printer yet.
 - qbdisplay flicker fix: pull request #2 to CharlyBrownFR/qbdisplay-plus4, fixed and waiting for his pre-release test (not in qbdisplay 0.6.3).
