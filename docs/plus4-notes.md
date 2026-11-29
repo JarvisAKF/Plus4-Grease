@@ -123,7 +123,7 @@ There is no separate single-board computer. The mainboard carries both processor
 
 ## "Timer too close" on the toolhead board (JarvisAKF's printer, V2.1.1, Beacon conversion, 2026-11-24 to 11-28)
 
-- `tools/klipper_report.py --all` over five days of logs found 9 shutdowns: "Timer too close" on `mcu` (the toolhead board, on `/dev/ttyS2`) and one "Lost communication with MCU 'mcu_box1'". Never on `U_1` or the Beacon.
+- `tools/klipper_report.py --all` over five days of logs found 9 shutdowns. Of the 5 it lists, 4 were "Timer too close" on `mcu` (the toolhead board, on `/dev/ttyS2`) and one was "Lost communication with MCU 'mcu_box1'"; none was on `U_1` or the Beacon.
 - In the last print before a shutdown (2026-11-28, 31 min), `mcu` resent 4208 bytes and received 30 bad bytes, while `U_1`, the Beacon and the Box resent none. Two of the shutdowns had resends just before them; two had nothing in Klipper's statistics.
 - The link to `mcu` runs through the cable to the moving toolhead, so bad bytes on it alone point at that cable or its connectors. That also fits shutdowns near the same position (X187 Y171). Not yet checked on the printer.
 

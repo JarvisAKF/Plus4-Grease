@@ -71,7 +71,7 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   lock's wrappers around QIDI's `E_LOAD`, `E_BOX` and `EXTRUDER_LOAD` (`rename_existing`); the other is a stale
   tool-to-slot mapping (`value_tN`, not set by prints started from qbdisplay or this Fluidd). Test plan in
   `docs/testing.md`. The README says to hold off.
-- **"Timer too close" on `mcu`** (the toolhead board), 8 times in 5 days, also with Plus4 Grease uninstalled. `mcu`
+- **"Timer too close" on `mcu`** (the toolhead board), most of 9 shutdowns in 5 days (4 of the 5 shown), also with Plus4 Grease uninstalled. `mcu`
   alone resends and gets bad bytes (4208 / 30 in one print), so the toolhead cable and its connectors are the lead
   (`docs/plus4-notes.md`). Next: the owner reseats them, then a print's report should show 0 resent on `mcu`.
 - **A `FIRMWARE_RESTART` can leave Klipper without the Box:** after the 11-28 restart `box.cfg` was QIDI's no-Box
