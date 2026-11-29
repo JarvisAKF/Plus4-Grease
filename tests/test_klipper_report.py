@@ -57,19 +57,21 @@ class Log(object):
         self.print_time = 5.0
         self.u1_bytes = 0
         self.u1_resent = 9
+        self.mcu_resent = 9
         self.stall = 0
 
     def stats(self, seconds=1, cpu=0.3, buffer=1.5, u1_awake=0.5, u1_rate=4000, u1_resend=0, mem=640000,
-              load=0.4, step=1.0, temp=219.8):
+              load=0.4, step=1.0, temp=219.8, mcu_resend=0):
         for _ in range(seconds):
             self.t += step
             self.cpu += cpu * step
             self.print_time += step
             self.u1_bytes += int(u1_rate * step)
             self.u1_resent += u1_resend
+            self.mcu_resent += mcu_resend
             self.lines.append(
                 "Stats {:.1f}: gcodein=0  mcu: mcu_awake=0.010 mcu_task_avg=0.000015 mcu_task_stddev=0.000010 "
-                "bytes_write=5000 bytes_read=1000 bytes_retransmit=9 bytes_invalid=0 send_seq=1 receive_seq=1 "
+                "bytes_write=5000 bytes_read=1000 bytes_retransmit={} bytes_invalid=0 send_seq=1 receive_seq=1 "
                 "retransmit_seq=2 srtt=0.001 rttvar=0.000 rto=0.025 ready_bytes=0 upcoming_bytes=0 "
                 "freq=72000780 U_1: mcu_awake={:.3f} mcu_task_avg=0.000024 mcu_task_stddev=0.000020 "
                 "bytes_write={} bytes_read=2000 bytes_retransmit={} bytes_invalid=0 send_seq=1 receive_seq=1 "
@@ -77,7 +79,7 @@ class Log(object):
                 "freq=84002515 adj=84001592 heater_bed: target=60 temp=60.1 pwm=0.300 print_time={:.3f} "
                 "buffer_time={:.3f} print_stall={} extruder: target=220 temp={:.1f} pwm=0.400 sysload={:.2f} "
                 "cputime={:.3f} memavail={}".format(
-                    self.t, u1_awake, self.u1_bytes, self.u1_resent, self.print_time, buffer, self.stall, temp,
+                    self.t, self.mcu_resent, u1_awake, self.u1_bytes, self.u1_resent, self.print_time, buffer, self.stall, temp,
                     load, self.cpu, mem))
         return self
 
@@ -199,6 +201,29 @@ class ReportTests(unittest.TestCase):
             "Transition to shutdown state: Lost communication with MCU 'U_1'").run()
         self.assertIn("The serial link had errors: board 'U_1' resent 400 bytes", out)
 
+    def test_resends_on_the_toolhead_board_name_the_toolhead_cable(self):
+        # 2026-11-28 on JarvisAKF's printer: only 'mcu' resent, and it shut down with Timer too close.
+        out = Log().add("Starting SD card print (position 0)").stats(10).stats(10, mcu_resend=30).add(
+            "Transition to shutdown state: MCU 'mcu' shutdown: Timer too close").run()
+        self.assertIn("board 'mcu' resent 300 bytes", out)
+        self.assertIn("Board 'mcu' is the toolhead board (it drives the extruder), so its link runs through the "
+                      "toolhead cable", out)
+        self.assertNotIn("Check that board's cable and connectors", out)
+
+    def test_resends_on_another_board_dont_blame_the_toolhead_cable(self):
+        out = Log().stats(10).stats(10, u1_resend=40).add(
+            "Transition to shutdown state: MCU 'U_1' shutdown: Timer too close").run()
+        self.assertIn("Check that board's cable and connectors", out)
+        self.assertNotIn("toolhead cable", out)
+
+    def test_a_finished_print_with_toolhead_resends_names_the_cable(self):
+        # 2026-11-29: a 7 h print finished, but 'mcu' resent 3257 bytes.
+        log = Log().add("Starting SD card print (position 0)").stats(10, mcu_resend=5).add(
+            "Finished SD card print\nExiting SD card print (position 9000)")
+        out = log.stats(2).run()
+        self.assertIn("Board 'mcu' (stm32f103xe):", out)
+        self.assertIn("so its link runs through the toolhead cable", out)
+
     def test_lost_communication_with_no_warning_signs(self):
         out = Log().stats(20).add("Transition to shutdown state: Lost communication with MCU 'mcu'").run()
         self.assertIn("Board 'mcu' stopped answering without link errors", out)
@@ -280,6 +305,61 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Klipper QIDI_BOX_V1_1.1.1 was gone for 4.9 s and started again from its bootloader, so "
                       "it lost power or reset; a gap that short is a power flicker or a reset", out)
         self.assertIn("Devices that went away and came back (the last 1):", out)
+
+    def test_firmware_restart_isnt_called_a_power_flicker(self):
+        # 2026-11-28 23:50 on JarvisAKF's printer: FIRMWARE_RESTART after a shutdown; the Beacon and the Box
+        # board left USB a second before Klipper started again, the Box through its bootloader.
+        log = Log().stats(3).add("Attempting MCU 'mcu' reset\nRestarting printer")
+        log.add("Start printer at Sat Nov 21 15:50:00 2026 (1795297800.0 2000.0)").stats(3)
+        out = log.run_with_usb([
+            self.START_LINE,
+            "2026-11-21T15:49:59.000Z 1795297799.000 remove 2-1.2.1.2 1d50/614e/100 Klipper QIDI_BOX_V1_1.1.1",
+            "2026-11-21T15:49:59.100Z 1795297799.100 remove 4-1 4d8/e72b/100 Beacon Beacon RevH",
+            "2026-11-21T15:50:00.000Z 1795297800.000 add 2-1.2.1.2 483/5740/200 MKS COLOR BOOT",
+            "2026-11-21T15:50:02.000Z 1795297802.000 remove 2-1.2.1.2 483/5740/200 -",
+            "2026-11-21T15:50:02.700Z 1795297802.700 add 2-1.2.1.2 1d50/614e/100 Klipper QIDI_BOX_V1_1.1.1",
+            "2026-11-21T15:50:04.900Z 1795297804.900 add 4-1 4d8/e72b/100 Beacon Beacon RevH",
+        ])
+        self.assertIn("Klipper QIDI_BOX_V1_1.1.1 was gone for 3.7 s when Klipper's FIRMWARE_RESTART reset it "
+                      "(1 s before Klipper started again), and started again from its bootloader.", out)
+        self.assertIn("Beacon Beacon RevH was gone for 5.8 s when Klipper's FIRMWARE_RESTART reset it", out)
+        self.assertNotIn("power flicker", out)
+
+    def run_with_config(self, usb_lines, box_cfg):
+        """Like the printer: logs/klippy.log, logs/plus4-grease-usb.log and config/box.cfg."""
+        root = tempfile.mkdtemp()
+        logs, config = os.path.join(root, "logs"), os.path.join(root, "config")
+        os.mkdir(logs)
+        os.mkdir(config)
+        try:
+            path = Log().stats(3).write(os.path.join(logs, "klippy.log"))
+            with open(os.path.join(logs, "plus4-grease-usb.log"), "w") as out:
+                out.write("\n".join(usb_lines) + "\n")
+            with open(os.path.join(config, "box.cfg"), "w") as out:
+                out.write(box_cfg)
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                klipper_report.main([path])
+            return buffer.getvalue()
+        finally:
+            for folder in (logs, config):
+                for name in os.listdir(folder):
+                    os.unlink(os.path.join(folder, name))
+                os.rmdir(folder)
+            os.rmdir(root)
+
+    NO_BOX = "# [include box1.cfg]\n# [include box2.cfg]\n# [include box3.cfg]\n# [include box4.cfg]\n"
+    BOX_ON = "[include box1.cfg]\n# [include box2.cfg]\n# [include box3.cfg]\n# [include box4.cfg]\n"
+
+    def test_box_on_usb_but_switched_off_in_box_cfg(self):
+        usb = [self.START_LINE,
+               "2026-11-21T00:01:00.000Z 1795290060.000 add 2-1.2.1.2 1d50/614e/100 Klipper QIDI_BOX_V1_1.1.1"]
+        out = self.run_with_config(usb, self.NO_BOX)
+        self.assertIn("The Box board is on USB, but box.cfg has every Box switched off", out)
+        self.assertIn("Power the printer off and on (not FIRMWARE_RESTART)", out)
+        self.assertNotIn("switched off (QIDI", self.run_with_config(usb, self.BOX_ON))
+        gone = usb + ["2026-11-21T00:02:00.000Z 1795290120.000 remove 2-1.2.1.2 1d50/614e/100 -"]
+        self.assertNotIn("The Box board is on USB", self.run_with_config(gone, self.NO_BOX))
 
     def test_box_switched_off_by_hand_for_a_while(self):
         out = self.box_log().run_with_usb([

@@ -6,7 +6,7 @@ Run on the printer as mks:
     python3 ~/plus4-grease/tools/klipper_report.py          # klippy.log
     python3 ~/plus4-grease/tools/klipper_report.py --all    # klippy.log and the older days next to it
 
-It only reads klippy.log. While the printer is busy or hot, Klipper writes a Stats line every second with
+It only reads klippy.log, the USB event log next to it, and whether QIDI's box.cfg has the Box switched on. While the printer is busy or hot, Klipper writes a Stats line every second with
 each board's load and link counters and the Linux side's load and memory. This reads those lines and reports:
 
 - the boards, the chip on each, and which motors each one drives at how many microsteps;
@@ -441,6 +441,20 @@ def level(value, busy, high):
     return "near its limit" if value >= high else "busy" if value >= busy else "fine"
 
 
+def toolhead_board(session):
+    """The board that drives the extruder: on the Plus 4, 'mcu', on the toolhead, linked through the toolhead
+    cable."""
+    for name, motors in session.motors().items():
+        if any(motor == "extruder" for motor, _ in motors):
+            return name
+    return None
+
+
+TOOLHEAD_LINK = ("Board '{}' is the toolhead board (it drives the extruder), so its link runs through the "
+                 "toolhead cable: resent or bad bytes there point at that cable or its plugs. Check both ends, "
+                 "and replace the cable if they keep showing up.")
+
+
 def describe(summary, session, report, indent="  "):
     if summary["cpu_max"] is not None:
         report("{}Linux side (the mainboard's RK3328): Klipper used up to {:.0f}% of a CPU core at {} ({:.0f}% on average, {} second{} at 80% or "
@@ -469,6 +483,10 @@ def describe(summary, session, report, indent="  "):
                "{} bad bytes.".format(indent, name, " ({})".format(chip) if chip else "", b["awake"],
                                       level(b["awake"], 50, 80), b["task"], link, b["retransmit"],
                                       b["invalid"]))
+    head = toolhead_board(session)
+    troubled = [n for n, b in summary["boards"].items() if b["retransmit"] or b["invalid"]]
+    if troubled == [head]:
+        report(indent + TOOLHEAD_LINK.format(head))
 
 
 # ------------------------------------------------------------------ USB events
@@ -526,14 +544,50 @@ def outages(events):
     return found
 
 
-def outage_text(gone, back, seconds, rebooted):
+def outage_text(gone, back, seconds, rebooted, restart=None):
+    """restart: how many seconds after the device went away a FIRMWARE_RESTART started Klipper, if one did
+    within RESTART_NEAR. A firmware restart resets the USB boards Klipper is configured with (the Beacon, the
+    Box board) along with the others, so they drop off USB for a few seconds."""
     name = back.name or gone.name or "a USB device ({})".format(gone.ids)
     text = "{} was gone for {:.1f} s".format(name, seconds)
-    if rebooted:
+    if restart is not None:
+        text += " when Klipper's FIRMWARE_RESTART reset it ({:.0f} s before Klipper started again)".format(
+            max(restart, 0))
+        if rebooted:
+            text += ", and started again from its bootloader"
+    elif rebooted:
         text += " and started again from its bootloader, so it lost power or reset"
         if seconds < 5:
             text += "; a gap that short is a power flicker or a reset, not someone switching it off"
     return text
+
+
+RESTART_NEAR = 15.0  # seconds between a device leaving USB and a FIRMWARE_RESTART for one to explain the other
+
+
+def restart_after(gone, restarts):
+    """Seconds from a device leaving USB to the FIRMWARE_RESTART start nearest it, or None."""
+    near = [epoch - gone.epoch for epoch in restarts if abs(epoch - gone.epoch) <= RESTART_NEAR]
+    return min(near, key=abs) if near else None
+
+
+def box_switched_off(config_dir):
+    """True when QIDI's box.cfg is there with every [include boxN.cfg] commented out (QIDI's no-Box template),
+    False when one is active, None when there's no box.cfg. Only the include lines are read: the rest of the
+    file holds the Box board's serial."""
+    try:
+        with open(os.path.join(config_dir, "box.cfg")) as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    return not re.search(r"^\[include box\d\.cfg\]", text, re.M)
+
+
+def box_on_usb(events):
+    """True when the USB log's last word on the Box board (Klipper's firmware, not its bootloader) is that it
+    connected."""
+    last = [e for e in events or () if "QIDI_BOX" in e.name.upper() and e.action in ("add", "remove")]
+    return bool(last) and last[-1].action == "add"
 
 
 def usb_around(events, session, when):
@@ -599,8 +653,10 @@ def explain(message, before, session, usb=(False, [], [])):
             findings.append("The Linux side fell behind: " + "; ".join(host_busy) + ". Commands then reached the "
                             "board too late.")
         if link_trouble:
-            findings.append("The serial link had errors: " + "; ".join(link_trouble) + ". Check that "
-                            "board's cable and connectors.")
+            head = toolhead_board(session)
+            troubled = [n for n, b in s["boards"].items() if b["retransmit"] or b["invalid"]]
+            findings.append("The serial link had errors: " + "; ".join(link_trouble) + ". " + (
+                TOOLHEAD_LINK.format(head) if troubled == [head] else "Check that board's cable and connectors."))
         if loaded:
             findings.append("A board was heavily loaded: " + "; ".join(loaded) + (
                 ". Board '{}' drives {}.".format(board, motor_text) if motor_text else "."))
@@ -750,9 +806,19 @@ def main(argv=None):
         gaps = [o for o in outages(usb_events) if not o[0].ids.startswith("1a40/")][-5:]
         if gaps:
             report("  Devices that went away and came back (the last {}):".format(len(gaps)))
+            restarts = [s.epoch for s in sessions if s.epoch is not None and s.reason
+                        and s.reason.startswith("FIRMWARE_RESTART")]
             for gone, back, seconds, rebooted in gaps:
                 report("    {} UTC: {}.".format(gone.stamp.replace("T", " ").rstrip("Z")[:19],
-                                               outage_text(gone, back, seconds, rebooted)))
+                                               outage_text(gone, back, seconds, rebooted,
+                                                           restart_after(gone, restarts))))
+        config_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(paths[-1]))), "config")
+        if box_on_usb(usb_events) and box_switched_off(config_dir):
+            report("")
+            report("The Box board is on USB, but box.cfg has every Box switched off (QIDI's no-Box version), so "
+                   "Klipper is running without the Box. QIDI's box_detect chooses that file when Klipper starts; "
+                   "it can miss a Box that a FIRMWARE_RESTART has just reset. Power the printer off and on (not "
+                   "FIRMWARE_RESTART) to bring it back.")
 
     shutdowns = [(session, event) for session in sessions for event in session.events if event[0] == "shutdown"]
     report("")
