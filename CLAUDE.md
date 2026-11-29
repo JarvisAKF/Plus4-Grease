@@ -63,7 +63,7 @@ Bump `VERSION` in `grease/__init__.py`, add a `CHANGELOG.md` entry, update `READ
 row to `docs/testing.md` saying exactly what was checked and where (a computer, or which printer and firmware), and
 keep the tests passing. Docs are plain and short, and say what was verified on a printer and what wasn't.
 
-## Open as of 2026-11-25
+## Open as of 2026-11-29
 
 - **`--box-dry` and QIDI's touchscreen program:** on the owner's printer the Box stopped loading at print start
   ("Filament NOT present", then QDE_004_005 on resume) once QIDI's touchscreen program replaced qbdisplay, and loaded
@@ -71,8 +71,14 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   lock's wrappers around QIDI's `E_LOAD`, `E_BOX` and `EXTRUDER_LOAD` (`rename_existing`); the other is a stale
   tool-to-slot mapping (`value_tN`, not set by prints started from qbdisplay or this Fluidd). Test plan in
   `docs/testing.md`. The README says to hold off.
-- **"Timer too close" on `mcu` during the Beacon mesh scan**, near X187 Y171, also with Plus4 Grease uninstalled. Z
-  microsteps are already 32. Waiting for the next one to read the USB log with `klipper_report.py`.
+- **"Timer too close" on `mcu`** (the toolhead board), 8 times in 5 days, also with Plus4 Grease uninstalled. `mcu`
+  alone resends and gets bad bytes (4208 / 30 in one print), so the toolhead cable and its connectors are the lead
+  (`docs/plus4-notes.md`). Next: the owner reseats them, then a print's report should show 0 resent on `mcu`.
+- **A `FIRMWARE_RESTART` can leave Klipper without the Box:** after the 11-28 restart `box.cfg` was QIDI's no-Box
+  template with the Box on USB. Power-cycle instead; `klipper_report.py` should say so (it calls these resets
+  "a power flicker or a reset").
+- **`bed_mesh: Unknown profile [kamp]` at startup** on the owner's printer: the Beacon conversion's `G29` stores
+  `profile_name = kamp` without saving the `kamp` mesh. Not Plus4 Grease's; the owner's fix is in the conversation.
 - **Filament width sensor:** QIDI commented out Klipper's flow compensation. On TPU the reading follows the toolhead's Y
   position (the Box tube pulling the filament in the sensor), so an opt-in `--flow-comp` is on hold; if built, it needs
   averaging, a two-point drill-bit calibration, tight limits and flexibles left off. The width card (Fluidd build 15)
