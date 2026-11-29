@@ -11,7 +11,7 @@ index 9078854..717ac6d 100644
      "@fontsource/roboto": "^5.3.0",
      "@irojs/iro-core": "^1.2.1",
 diff --git a/src/App.vue b/src/App.vue
-index 202a088..aedda56 100644
+index 202a088..e7e3c45 100644
 --- a/src/App.vue
 +++ b/src/App.vue
 @@ -1,7 +1,7 @@
@@ -33,8 +33,19 @@ index 202a088..aedda56 100644
      <app-bar
        @toolsdrawer="handleToolsDrawerChange"
        @navdrawer="handleNavDrawerChange"
-@@ -124,6 +127,9 @@ import MmuEditTtgMapDialog from './components/widgets/mmu/MmuEditTtgMapDialog.vu
+@@ -91,6 +94,7 @@
+         <screws-tilt-adjust-dialog />
+         <mmu-edit-ttg-map-dialog />
+         <afc-print-start-dialog />
++        <qidi-box-print-dialog />
+       </template>
+     </v-main>
+ 
+@@ -122,8 +126,12 @@ import KeyboardShortcutsDialog from '@/components/common/KeyboardShortcutsDialog
+ import { eventTargetIsContentEditable, keyboardEventToKeyboardShortcut } from '@/util/event-helpers'
+ import MmuEditTtgMapDialog from './components/widgets/mmu/MmuEditTtgMapDialog.vue'
  import AfcPrintStartDialog from './components/widgets/afc/dialogs/AfcPrintStartDialog.vue'
++import QidiBoxPrintDialog from './components/widgets/qidiBox/QidiBoxPrintDialog.vue'
  import type { UpdateResponse } from '@/store/version/types'
  import type { ConsoleLogEntry } from '@/store/console/types'
 +import { persona } from '@/util/persona'
@@ -43,7 +54,7 @@ index 202a088..aedda56 100644
  
  @Component<App>({
    metaInfo () {
-@@ -134,6 +140,8 @@ import type { ConsoleLogEntry } from '@/store/console/types'
+@@ -134,13 +142,16 @@ import type { ConsoleLogEntry } from '@/store/console/types'
      }
    },
    components: {
@@ -52,7 +63,16 @@ index 202a088..aedda56 100644
      SpoolSelectionDialog,
      FileSystemDownloadDialog,
      FileSystemUploadDialog,
-@@ -160,7 +168,14 @@ export default class App extends Mixins(StateMixin, FilesMixin, BrowserMixin) {
+     ActionCommandPromptDialog,
+     KeyboardShortcutsDialog,
+     MmuEditTtgMapDialog,
+-    AfcPrintStartDialog
++    AfcPrintStartDialog,
++    QidiBoxPrintDialog
+   }
+ })
+ export default class App extends Mixins(StateMixin, FilesMixin, BrowserMixin) {
+@@ -160,7 +171,14 @@ export default class App extends Mixins(StateMixin, FilesMixin, BrowserMixin) {
    }
  
    get showBackgroundLogo () {
@@ -1144,6 +1164,27 @@ index 0000000..0d046d3
 +  }
 +}
 +</style>
+diff --git a/src/components/widgets/filesystem/FileSystem.vue b/src/components/widgets/filesystem/FileSystem.vue
+index 54128c2..60230c6 100644
+--- a/src/components/widgets/filesystem/FileSystem.vue
++++ b/src/components/widgets/filesystem/FileSystem.vue
+@@ -971,6 +971,16 @@ export default class FileSystem extends Mixins(StateMixin, FilesMixin, ServicesM
+       }
+     }
+ 
++    // Plus4 Grease: with the QIDI Box on, choose the slot each tool loads (value_tN) before printing.
++    if (this.$typedGetters['qidiBox/getAsksForMapping']) {
++      this.$typedCommit('qidiBox/setDialogState', {
++        show: true,
++        filename
++      })
++
++      return
++    }
++
+     const spoolmanSupported: boolean = this.$typedGetters['spoolman/getAvailable']
+     const autoSpoolSelectionDialog: boolean = this.$typedState.config.uiSettings.spoolman.autoSpoolSelectionDialog
+     if (spoolmanSupported && autoSpoolSelectionDialog) {
 diff --git a/src/components/widgets/qidiBox/QidiBoxCard.vue b/src/components/widgets/qidiBox/QidiBoxCard.vue
 new file mode 100644
 index 0000000..2fc1887
@@ -3043,6 +3084,223 @@ index 0000000..a3aec82
 +  stroke-width: 1;
 +}
 +</style>
+diff --git a/src/components/widgets/qidiBox/QidiBoxPrintDialog.vue b/src/components/widgets/qidiBox/QidiBoxPrintDialog.vue
+new file mode 100644
+index 0000000..6a71e00
+--- /dev/null
++++ b/src/components/widgets/qidiBox/QidiBoxPrintDialog.vue
+@@ -0,0 +1,211 @@
++<template>
++  <app-dialog
++    v-model="open"
++    :title="$t('app.qidi_box.title.tool_mapping')"
++    width="480"
++    :save-button-disabled="!complete || sending"
++    :save-button-loading="sending"
++    :save-button-text="$t('app.general.btn.print')"
++    @save="handlePrint"
++  >
++    <v-card-text class="pt-4">
++      <div class="text-body-2 text--secondary text-truncate mb-2">
++        {{ shortFilename }}
++      </div>
++      <div class="text-body-2 mb-3">
++        {{ $t('app.qidi_box.msg.choose_slots') }}
++      </div>
++      <div
++        v-if="!fileTools.named"
++        class="text-caption text--secondary mb-3"
++      >
++        {{ $t('app.qidi_box.msg.tools_not_named') }}
++      </div>
++      <div
++        v-for="tool in fileTools.tools"
++        :key="tool.tool"
++        class="d-flex align-center mb-3"
++      >
++        <div
++          class="qidi-box-print-dialog__swatch mr-2"
++          :style="{ backgroundColor: swatch(tool.color) }"
++        />
++        <div class="qidi-box-print-dialog__tool mr-3">
++          T{{ tool.tool }}<span
++            v-if="tool.type"
++            class="text--secondary"
++          > · {{ tool.type }}</span>
++        </div>
++        <v-select
++          v-model="mapping[tool.tool]"
++          :items="choices(tool)"
++          :placeholder="$t('app.qidi_box.label.not_mapped')"
++          :error="fileTools.named && mapping[tool.tool] == null"
++          :clearable="!fileTools.named"
++          outlined
++          dense
++          hide-details
++        >
++          <template #item="{ item }">
++            <div
++              class="qidi-box-print-dialog__swatch mr-2"
++              :style="{ backgroundColor: swatch(item.color) }"
++            />
++            {{ item.text }}
++          </template>
++        </v-select>
++      </div>
++      <div
++        v-if="!complete"
++        class="text-caption error--text"
++      >
++        {{ $t('app.qidi_box.msg.missing_slot_print') }}
++      </div>
++    </v-card-text>
++  </app-dialog>
++</template>
++
++<script lang="ts">
++// Plus4 Grease: before Fluidd starts a print with the QIDI Box on, choose the Box slot each tool of the file loads.
++// QIDI's T0-T15 load the slot in save_variables' value_t0-value_t15, which only QIDI Studio sets with a print;
++// without this a print started here would load whatever the last print mapped. Suggested by filament type and
++// nearest color (matchQidiBoxSlots), each slot once, as qbdisplay and QIDI's page do.
++import { Component, Mixins, Watch } from 'vue-property-decorator'
++import StateMixin from '@/mixins/state'
++import QidiBoxMixin from '@/mixins/qidiBox'
++import { SocketActions } from '@/api/socketActions'
++import getFilePaths from '@/util/get-file-paths'
++import {
++  matchQidiBoxSlots,
++  normalizeQidiColor,
++  qidiBoxFileTools,
++  qidiBoxMappingComplete,
++  qidiBoxMappingGcode,
++  qidiBoxSlotChoices,
++  type QidiBoxFileMetadata,
++  type QidiBoxFileTools,
++  type QidiBoxSlot,
++  type QidiBoxTool
++} from '@/util/qidi-box'
++
++@Component({})
++export default class QidiBoxPrintDialog extends Mixins(StateMixin, QidiBoxMixin) {
++  mapping: Record<number, number | null> = {}
++  sending = false
++
++  get open (): boolean {
++    return this.$typedState.qidiBox.dialog.show
++  }
++
++  set open (value: boolean) {
++    this.$typedCommit('qidiBox/setDialogState', {
++      ...this.$typedState.qidiBox.dialog,
++      show: value
++    })
++  }
++
++  get filename (): string | undefined {
++    return this.$typedState.qidiBox.dialog.filename
++  }
++
++  get shortFilename (): string {
++    return this.filename ? getFilePaths(this.filename, 'gcodes').filename : ''
++  }
++
++  get currentFile () {
++    if (!this.filename) return undefined
++
++    const { filename, rootPath } = getFilePaths(this.filename, 'gcodes')
++
++    return this.$typedGetters['files/getFile'](rootPath, filename)
++  }
++
++  get fileTools (): QidiBoxFileTools {
++    return qidiBoxFileTools((this.currentFile ?? {}) as QidiBoxFileMetadata)
++  }
++
++  get slots (): QidiBoxSlot[] {
++    return this.$typedGetters['qidiBox/getSlots']
++  }
++
++  get complete (): boolean {
++    return qidiBoxMappingComplete(this.fileTools, this.mapping)
++  }
++
++  choices (tool: QidiBoxTool) {
++    return qidiBoxSlotChoices(tool, this.slots).map(slot => ({
++      value: slot.index,
++      text: `${slot.label} · ${slot.name ?? slot.type ?? ''}`,
++      color: slot.color
++    }))
++  }
++
++  swatch (color: string | null): string {
++    return normalizeQidiColor(color) ?? 'transparent'
++  }
++
++  suggest () {
++    this.mapping = { ...matchQidiBoxSlots(this.fileTools.tools, this.slots) }
++  }
++
++  @Watch('open')
++  onOpenChanged (value: boolean) {
++    if (!value) return
++
++    this.sending = false
++    this.suggest()
++
++    if (this.filename && this.currentFile == null) {
++      SocketActions.serverFilesMetadata(this.filename)
++    }
++  }
++
++  // The file's metadata can arrive after the dialog opens.
++  @Watch('fileTools')
++  onFileToolsChanged () {
++    if (this.open) this.suggest()
++  }
++
++  async handlePrint () {
++    const filename = this.filename
++
++    if (!filename || !this.complete || this.sending) return
++
++    this.sending = true
++
++    try {
++      const lines = qidiBoxMappingGcode(this.mapping, this.$typedGetters['qidiBox/getToolMap'])
++
++      if (lines.length) {
++        const gcode = lines.join('\n')
++
++        this.addConsoleEntry(gcode)
++        await SocketActions.printerGcodeScript(gcode)
++      }
++
++      await SocketActions.printerPrintStart(filename)
++
++      if (this.$route.name !== 'home') {
++        this.$router.push({ name: 'home' })
++      }
++    } finally {
++      this.sending = false
++      this.open = false
++    }
++  }
++}
++</script>
++
++<style scoped>
++.qidi-box-print-dialog__swatch {
++  width: 18px;
++  height: 18px;
++  flex: 0 0 18px;
++  border-radius: 50%;
++  border: 1px solid rgba(128, 128, 128, 0.6);
++}
++
++.qidi-box-print-dialog__tool {
++  min-width: 72px;
++}
++</style>
 diff --git a/src/components/widgets/qidiBox/QidiBoxSettingsDialog.vue b/src/components/widgets/qidiBox/QidiBoxSettingsDialog.vue
 new file mode 100644
 index 0000000..8674381
@@ -4146,7 +4404,7 @@ index 0000000..a5bda94
 +  }
 +</style>
 diff --git a/src/components/widgets/status/PrinterStatusCard.vue b/src/components/widgets/status/PrinterStatusCard.vue
-index 4f36019..058d1e8 100644
+index 4f36019..a42cf53 100644
 --- a/src/components/widgets/status/PrinterStatusCard.vue
 +++ b/src/components/widgets/status/PrinterStatusCard.vue
 @@ -53,7 +53,8 @@
@@ -4191,6 +4449,23 @@ index 4f36019..058d1e8 100644
    get supportsHistoryComponent (): boolean {
      return this.$typedGetters['server/componentSupport']('history')
    }
+@@ -161,6 +171,16 @@ export default class PrinterStatusCard extends Mixins(StateMixin, AfcMixin) {
+       }
+     }
+ 
++    // Plus4 Grease: with the QIDI Box on, choose the slot each tool loads (value_tN) before printing.
++    if (this.$typedGetters['qidiBox/getAsksForMapping']) {
++      this.$typedCommit('qidiBox/setDialogState', {
++        show: true,
++        filename
++      })
++
++      return
++    }
++
+     const spoolmanSupported: boolean = this.$typedGetters['spoolman/getAvailable']
+     const autoSpoolSelectionDialog: boolean = this.$typedState.config.uiSettings.spoolman.autoSpoolSelectionDialog
+ 
 diff --git a/src/components/widgets/thermals/TemperatureTargets.vue b/src/components/widgets/thermals/TemperatureTargets.vue
 index 0b00d7e..d537b6a 100644
 --- a/src/components/widgets/thermals/TemperatureTargets.vue
@@ -4280,7 +4555,7 @@ index ed39791..c6756db 100644
  
  export const SupportedLocales = Object.freeze([
 diff --git a/src/locales/en.yaml b/src/locales/en.yaml
-index 217e550..2d3176b 100644
+index 217e550..f137371 100644
 --- a/src/locales/en.yaml
 +++ b/src/locales/en.yaml
 @@ -896,6 +896,9 @@ app:
@@ -4307,7 +4582,7 @@ index 217e550..2d3176b 100644
        theme_disclaimer: >-
          These themes feature brand names and logos that are the intellectual property
          of their respective owners.<br>
-@@ -1456,6 +1466,291 @@ app:
+@@ -1456,6 +1466,292 @@ app:
        show_logos: Show Logos
        show_climate: Show Climate Info
        show_unavailable_spool_color: Show Unavailable Spools
@@ -4415,6 +4690,7 @@ index 217e550..2d3176b 100644
 +      plus4_heater_locked: Box {box} heater locked at 0°C. A filament loaded in it can't be heated in the Box (QIDI's limit; PLA and TPU are 0).
 +      plus4_load_locked: "Load and Eject wait while Box {box} cools after heating: PLA or TPU softens in the warm feed tubes and can jam. Drying, below, shows how long."
 +      loaded: Loaded %{slot}
++      missing_slot_print: Choose a loaded Box slot for every filament the file uses.
 +      missing_slot: >-
 +        Choose a Box slot for every filament, or turn off the QIDI Box to print
 +        from the external spool.
@@ -5128,10 +5404,10 @@ index 0000000..063ff4f
 +} satisfies ActionTree<QidiBoxState, RootState>
 diff --git a/src/store/qidiBox/getters.ts b/src/store/qidiBox/getters.ts
 new file mode 100644
-index 0000000..648773f
+index 0000000..18ce875
 --- /dev/null
 +++ b/src/store/qidiBox/getters.ts
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,185 @@
 +import type { GetterTree } from 'vuex'
 +import type { QidiBoxState } from './types'
 +import type { RootState } from '../types'
@@ -5168,6 +5444,11 @@ index 0000000..648773f
 +
 +  getEnabled: (state, getters, rootState): boolean => {
 +    return Number(rootState.printer.printer.save_variables?.variables?.enable_box ?? 0) === 1
++  },
++
++  // Plus4 Grease: a print started from Fluidd asks for the tool-to-slot mapping first while the Box is on.
++  getAsksForMapping: (state, getters, rootState): boolean => {
++    return getters.getEnabled && getters.getBoxCount > 0 && rootState.printer.printer.box_extras != null
 +  },
 +
 +  // Firmware 01.01.07.01 drives the Box through multi_color_controller and stores QF filament IDs.
@@ -6080,6 +6361,89 @@ index 0000000..ce5b06d
 +  it('leaves the limit unknown for a filament the list does not name', () => {
 +    expect(qidiBoxSlots(printer(['Mystery'], undefined), list)[0].boxMaxTemp).toBeNull()
 +    expect(qidiBoxSlots(printer(['PLA Silk']), null)[0].boxMaxTemp).toBeNull()
++  })
++})
+diff --git a/src/util/__tests__/qidi-box-print-mapping.spec.ts b/src/util/__tests__/qidi-box-print-mapping.spec.ts
+new file mode 100644
+index 0000000..c19088d
+--- /dev/null
++++ b/src/util/__tests__/qidi-box-print-mapping.spec.ts
+@@ -0,0 +1,77 @@
++import { describe, expect, it } from 'vitest'
++import {
++  qidiBoxMappingComplete,
++  qidiBoxMappingGcode,
++  qidiBoxSlotChoices,
++  qidiBoxSlots
++} from '../qidi-box'
++
++const filamentInfo = (index: number, type: string, color: string) => ({
++  index,
++  filament_id: 'QFA00',
++  vendor_str: 'QIDI',
++  filament_str: type,
++  filament_type: type,
++  color_rgb_str: [color],
++  box_max_temp: 0
++})
++
++// One Box: 1A PLA black, 1B empty, 1C TPU black, 1D PLA red, as on JarvisAKF's printer on 2026-11-29.
++const slots = qidiBoxSlots({
++  save_variables: { variables: { box_count: 1 } },
++  box_extras: {
++    boxes: [{
++      filament_info: [
++        filamentInfo(0, 'PLA', '#060606'),
++        filamentInfo(1, 'PLA', '#060606'),
++        filamentInfo(2, 'TPU', '#060606'),
++        filamentInfo(3, 'PLA', '#FF362D')
++      ]
++    }]
++  },
++  'box_stepper slot0': { runout_button: 0 },
++  'box_stepper slot1': { runout_button: 1 },
++  'box_stepper slot2': { runout_button: 0 },
++  'box_stepper slot3': { runout_button: 0 }
++}, null)
++
++describe('qidiBoxSlotChoices', () => {
++  it('lists the loaded Box slots of the tool\'s filament type', () => {
++    expect(qidiBoxSlotChoices({ tool: 0, type: 'PLA', color: '#000000' }, slots).map(slot => slot.index))
++      .toStrictEqual([0, 3])
++    expect(qidiBoxSlotChoices({ tool: 0, type: 'TPU', color: '#000000' }, slots).map(slot => slot.index))
++      .toStrictEqual([2])
++  })
++
++  it('lists every loaded Box slot when the file names no type', () => {
++    expect(qidiBoxSlotChoices({ tool: 0, type: '', color: '' }, slots).map(slot => slot.index))
++      .toStrictEqual([0, 2, 3])
++  })
++})
++
++describe('qidiBoxMappingComplete', () => {
++  const tools = [{ tool: 0, type: 'PLA', color: '' }, { tool: 1, type: 'PLA', color: '' }]
++
++  it('needs a slot for every tool a file names', () => {
++    expect(qidiBoxMappingComplete({ tools, named: true }, { 0: 0, 1: null })).toBe(false)
++    expect(qidiBoxMappingComplete({ tools, named: true }, { 0: 0, 1: 3 })).toBe(true)
++  })
++
++  it('lets tools of a file that names none keep their mapping', () => {
++    expect(qidiBoxMappingComplete({ tools, named: false }, { 0: null, 1: null })).toBe(true)
++  })
++})
++
++describe('qidiBoxMappingGcode', () => {
++  it('sets only the tools whose slot changes, as a string Klipper\'s shlex split keeps', () => {
++    expect(qidiBoxMappingGcode({ 1: 2, 0: 3, 2: null }, { 0: 0, 1: 2, 2: 2 })).toStrictEqual([
++      'SAVE_VARIABLE VARIABLE=value_t0 VALUE=\'"slot3"\''
++    ])
++  })
++
++  it('sets a tool that had no valid mapping (slot-1)', () => {
++    expect(qidiBoxMappingGcode({ 0: 0 }, {})).toStrictEqual([
++      'SAVE_VARIABLE VARIABLE=value_t0 VALUE=\'"slot0"\''
++    ])
 +  })
 +})
 diff --git a/src/util/__tests__/qidi-box-task.spec.ts b/src/util/__tests__/qidi-box-task.spec.ts
@@ -7593,10 +7957,10 @@ index 0000000..1a00e54
 +}
 diff --git a/src/util/qidi-box.ts b/src/util/qidi-box.ts
 new file mode 100644
-index 0000000..78a0dbd
+index 0000000..6b4f02b
 --- /dev/null
 +++ b/src/util/qidi-box.ts
-@@ -0,0 +1,343 @@
+@@ -0,0 +1,369 @@
 +// QIDI Box slots: Box 1 holds slots 0-3 (1A-1D), Box 2 slots 4-7 (2A-2D), and so on; slot 16 is the external spool.
 +
 +export const QIDI_BOX_EXTERNAL_SLOT = 16
@@ -7940,6 +8304,32 @@ index 0000000..78a0dbd
 +
 +  return buttons.map(button => ({ ...button, active: active.includes(button.tool) }))
 +}
++
++// The slots a tool can be given in the print dialog: loaded Box slots of its filament type, or every loaded Box
++// slot when the file doesn't name the tool's type.
++export const qidiBoxSlotChoices = (tool: QidiBoxTool, slots: QidiBoxSlot[]): QidiBoxSlot[] => tool.type.trim() === ''
++  ? slots.filter(slot => slot.index !== QIDI_BOX_EXTERNAL_SLOT && slot.present)
++  : qidiBoxSlotsForTool(tool, slots)
++
++// Whether the print can start with this mapping: a file that names its tools needs a slot for each; one that
++// doesn't can leave some unset, and those keep their earlier mapping.
++export const qidiBoxMappingComplete = (
++  files: QidiBoxFileTools,
++  mapping: Record<number, number | null>
++): boolean => !files.named || files.tools.every(tool => mapping[tool.tool] != null)
++
++// The SAVE_VARIABLE lines that set value_tN for each tool given a slot whose mapping differs from toolMap (the
++// current value_tN). Klipper splits the line with shlex, so VALUE='"slot2"' stores the string slot2, as QIDI's own
++// macros store profile_name.
++export const qidiBoxMappingGcode = (
++  mapping: Record<number, number | null>,
++  toolMap: Record<number, number>
++): string[] => Object.entries(mapping)
++  .map(([tool, slot]) => ({ tool: Number(tool), slot }))
++  .filter((entry): entry is { tool: number; slot: number } =>
++    entry.slot != null && entry.tool >= 0 && entry.tool < 16 && toolMap[entry.tool] !== entry.slot)
++  .sort((a, b) => a.tool - b.tool)
++  .map(({ tool, slot }) => `SAVE_VARIABLE VARIABLE=value_t${tool} VALUE='"slot${slot}"'`)
 diff --git a/src/views/Dashboard.vue b/src/views/Dashboard.vue
 index a01c43f..5ee2d11 100644
 --- a/src/views/Dashboard.vue

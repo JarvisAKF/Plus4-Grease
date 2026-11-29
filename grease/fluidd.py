@@ -30,7 +30,7 @@ from . import system
 from .core import GreaseError
 
 FLUIDD_VERSION = "v1.38.1"
-BUILD = 15  # Plus4 Grease's own build number for this Fluidd version; 2 added the QIDI Box card, 3 its buttons,
+BUILD = 16  # Plus4 Grease's own build number for this Fluidd version; 2 added the QIDI Box card, 3 its buttons,
 #           4 reads the Plus 4's toolhead filament sensor, 5 caps the Box heater and adds Box settings,
 #           6 adds drying (with install --box-dry),
 #           7 calls the drying macros by their 0.9.1 names,
@@ -42,9 +42,10 @@ BUILD = 15  # Plus4 Grease's own build number for this Fluidd version; 2 added t
 #           13 adds Overdrive's print job card, labeled side menu and dashboard heading (0.14.1)
 #           14 adds Overdrive's voice (0.14.2)
 #           15 adds the filament width card (0.15.0)
+#           16 asks for the Box tool-to-slot mapping before a print starts (0.15.1)
 BUNDLE_VERSION = "{}-{}".format(FLUIDD_VERSION, BUILD)
 BUNDLE_NAME = "plus4-grease-fluidd-{}.zip".format(BUNDLE_VERSION)
-BUNDLE_SHA256 = "15c0b1fa6d397cb12c71e6719c4e390aed8a00e774006de67743dc80db100ed5"
+BUNDLE_SHA256 = "672e6c76c223b10daad4570f18cefb91ecfd520d42e00e1c408025e79aaf04e3"
 PORT = 81
 NAMESPACE = "plus4_grease_fluidd"
 QIDI_NAMESPACE = "fluidd"
