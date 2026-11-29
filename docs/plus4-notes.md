@@ -127,6 +127,7 @@ There is no separate single-board computer. The mainboard carries both processor
 - In the last print before a shutdown (2026-11-28, 31 min), `mcu` resent 4208 bytes and received 30 bad bytes, while `U_1`, the Beacon and the Box resent none. Two of the shutdowns had resends just before them; two had nothing in Klipper's statistics.
 - The link to `mcu` runs through the cable to the moving toolhead, so bad bytes on it alone point at that cable or its connectors. That also fits shutdowns near the same position (X187 Y171); the owner has also seen it stop with the toolhead in the front-right corner, where the cable chain folds 90°.
 - **2026-11-29, after reseating both ends (no damage visible):** flexing the cable by hand at that fold for 2 min, and `tools/toolhead_cable_test.gcode` (5 min of 200 mm/s sweeps through the corner, no heating), both left `mcu` at 0 resent and 0 bad bytes. The sweep carried almost no traffic to `mcu` (0% of its link; in the failing print 7%, mostly extruder steps), so it can't clear the cable. The next long print's report decides it.
+- **2026-11-29, also:** moving the toolhead by hand, the owner felt thumps, lubricated the linear bearing blocks and idlers, and worked it until they stopped. A print since then has run without errors so far. Binding doesn't make Klipper send commands late by itself, but a jolt at the corner could move the cable or its plugs; which change helped, if either, isn't known yet.
 
 ## Box commands QIDI's touchscreen sends (V2.1.1)
 
