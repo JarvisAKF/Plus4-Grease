@@ -449,6 +449,9 @@ FEATURES = (
             # 0.13.0 to 0.13.2's, whose '[s]' include of the settings file Klipper on Python 3.7 read as a
             # pattern matching nothing, so the settings (PLA/TPU drying on) were never loaded.
             (BOX_DRY_FILE, "2b1fe61222c8a4e5480e379116deddfaec726f0b443229d31a0320fa79546bf4"),
+            # 0.13.3 to 0.15.0's, which dried a Box holding PLA or TPU while filament QIDI reported as the
+            # external spool, or as none, was still in the toolhead.
+            (BOX_DRY_FILE, "4840ed45994cbebc28089900a5d47e319977cecf5fad90cf51220c3c7c5bcb7f"),
         ),
         user_files=(BOX_SETTINGS,),
     ),

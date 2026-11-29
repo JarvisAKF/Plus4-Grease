@@ -443,14 +443,33 @@ class PlaDryingTests(unittest.TestCase):
         printer = Printer({0: PLA_SILK, 1: ASA}, settings=PLA_DRYING)
         printer.objects["save_variables"]["variables"]["last_load_slot"] = "slot-1"
         printer.objects["hall_filament_width_sensor"]["Diameter"] = 0.763
-        printer.objects["box_extras"] = {"loaded_slot": "slot16"}
-        printer.run("GREASE_BOX_DRY BOX=1")
-        self.assertEqual(printer.target(), 45)
-        printer.run("GREASE_BOX_DRY_STOP BOX=1")
-        printer.objects["box_extras"]["loaded_slot"] = "slot1"
+        printer.objects["box_extras"] = {"loaded_slot": "slot1"}
         with self.assertRaises(MacroError) as caught:
             printer.run("GREASE_BOX_DRY BOX=1")
         self.assertIn("slot 1B's filament is in the toolhead", str(caught.exception))
+
+    def test_filament_at_the_toolhead_from_an_unnamed_slot_blocks_pla_drying(self):
+        # QIDI reports slot16 (or slot-1) at the end of a print with a Box's filament still in the toolhead
+        # (CharlyBrownFR, V2.1.1, 2026-11-26), so neither proves the filament isn't from this Box.
+        for loaded in ("slot16", "slot-1"):
+            printer = Printer({0: PLA_SILK, 1: ASA}, settings=PLA_DRYING)
+            printer.objects["save_variables"]["variables"]["last_load_slot"] = "slot-1"
+            printer.objects["box_extras"] = {"loaded_slot": loaded}
+            printer.objects["hall_filament_width_sensor"]["Diameter"] = 1.74
+            with self.assertRaises(MacroError) as caught:
+                printer.run("GREASE_BOX_DRY BOX=1")
+            self.assertIn("doesn't say which slot", str(caught.exception))
+            self.assertEqual(printer.target(), 0)
+            printer.objects["hall_filament_width_sensor"]["Diameter"] = -0.35  # unloaded: the owner's 2026-11-29 reading
+            printer.run("GREASE_BOX_DRY BOX=1")
+            self.assertEqual(printer.target(), 45)
+
+    def test_unnamed_filament_at_the_toolhead_doesnt_block_drying_without_pla(self):
+        printer = Printer({0: ASA}, settings=PLA_DRYING)
+        printer.objects["save_variables"]["variables"]["last_load_slot"] = "slot-1"
+        printer.objects["hall_filament_width_sensor"]["Diameter"] = 1.74
+        printer.run("GREASE_BOX_DRY BOX=1")
+        self.assertGreater(printer.target(), 0)
 
     def test_another_boxs_filament_in_the_toolhead_is_fine(self):
         printer = Printer({0: PLA_SILK, 4: ASA}, settings=PLA_DRYING, box_count=2)

@@ -556,6 +556,11 @@ class OptInTests(unittest.TestCase):
         self.assertIn(("plus4-grease-box-dry.cfg", "4062df48c530b28ed10d0eb1f9e536f8a19bc5cf06773b1febcfc8530a62dfe0"),
                       by_id("box_dry").replaces)
 
+    def test_0_15s_file_is_one_box_dry_updates(self):
+        old = "4840ed45994cbebc28089900a5d47e319977cecf5fad90cf51220c3c7c5bcb7f"
+        self.assertIn(("plus4-grease-box-dry.cfg", old), by_id("box_dry").replaces)
+        self.assertNotEqual(hashlib.sha256(by_id("box_dry").files[0][1].encode("utf-8")).hexdigest(), old)
+
     def test_no_box_skips_only_the_lock(self):
         with open(NO_BOX) as source, open(self.printer.paths.config_file("box.cfg"), "w") as handle:
             handle.write(source.read())
