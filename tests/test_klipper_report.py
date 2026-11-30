@@ -210,6 +210,34 @@ class ReportTests(unittest.TestCase):
                       "toolhead cable", out)
         self.assertNotIn("Check that board's cable and connectors", out)
 
+    # The end of the receive queue Klipper dumped for 'mcu' at the 2026-11-30 print-start shutdown on
+    # JarvisAKF's printer: from 0.4 s before, the replies carry send time 0 (a resent command outstanding).
+    DUMP = """Dumping send queue 100 messages
+Sent: 99 1030.900 1030.900 12: seq: 1b, queue_step oid=7 interval=1000 count=2 add=0
+Dumping receive queue 100 messages
+Receive: 89 1030.220437 1030.174800 15: seq: 1a, thermocouple_result oid=5 next_clock=3928308864 value=4321 fault=0
+Receive: 90 1030.257566 1030.174800 15: seq: 1a, analog_in_state oid=8 next_clock=3930468864 value=13526
+Receive: 93 1030.520448 1030.272354 15: seq: 1b, thermocouple_result oid=5 next_clock=3949908864 value=4329 fault=0
+Receive: 94 1030.557566 1030.272354 15: seq: 1b, analog_in_state oid=8 next_clock=3952068864 value=13532
+Receive: 95 1030.780697 0.000000 15: seq: 1b, analog_in_state oid=9 next_clock=3952788864 value=29620
+Receive: 97 1030.820423 0.000000 15: seq: 1b, thermocouple_result oid=5 next_clock=3971508864 value=4321 fault=0
+Receive: 98 1030.857558 0.000000 15: seq: 1b, analog_in_state oid=8 next_clock=3973668864 value=13531
+Receive: 99 1031.152150 0.000000 12: seq: 1c, shutdown clock=3959366794 static_string_id=Timer too close
+Transition to shutdown state: MCU 'mcu' shutdown: Timer too close"""
+
+    def test_a_resend_just_before_timer_too_close_is_found(self):
+        out = Log().add("Starting SD card print (position 0)").stats(20).add(self.DUMP).run()
+        self.assertIn("In the last 0.4 s before the shutdown, board 'mcu' answered only after Klipper had resent a "
+                      "command to it", out)
+        self.assertIn("so its link runs through the toolhead cable", out)
+        self.assertNotIn("Nothing in Klipper's statistics points to", out)
+
+    def test_replies_without_a_resend_point_nowhere(self):
+        clean = self.DUMP.replace(" 0.000000 15:", " 1030.700000 15:")
+        out = Log().stats(20).add(clean).run()
+        self.assertNotIn("answered only after Klipper had resent", out)
+        self.assertIn("Nothing in Klipper's statistics points to", out)
+
     def test_resends_on_another_board_dont_blame_the_toolhead_cable(self):
         out = Log().stats(10).stats(10, u1_resend=40).add(
             "Transition to shutdown state: MCU 'U_1' shutdown: Timer too close").run()

@@ -45,6 +45,8 @@ GLOBAL_KEYS = {"print_time", "buffer_time", "print_stall", "sysload", "cputime",
 START = re.compile(r"Start printer at (.*) \(([\d.]+) ([\d.]+)\)")
 STATS = re.compile(r"Stats ([\d.]+): (.*)")
 SHUTDOWN = re.compile(r"Transition to shutdown state: (.*)")
+# A line of the receive queue Klipper dumps when a board shuts down: index, receive time, send time, length.
+RECEIVE = re.compile(r"Receive: \d+ ([\d.]+) ([\d.]+) \d+: seq: \w+, (.*)")
 MCU_CONFIG = re.compile(r"MCU '([^']+)' config: (.*)")
 TIMEOUT = re.compile(r"Timeout with MCU '([^']+)' \(eventtime=([\d.]+)\)")
 NAMED_MCU = re.compile(r"MCU '([^']+)'")
@@ -97,7 +99,8 @@ class Session(object):
         self.config = {}       # section -> {option: value}
         self.stat_count = 0
         self.last_t = None     # the last Stats line's eventtime
-        self.events = []       # (kind, text, eventtime of the Stats line before it, Stats entries before it)
+        self.events = []       # (kind, text, eventtime of the Stats line before it, Stats entries before it,
+                               #  the board's dumped replies)
         self.reason = None     # how this start came about (FIRMWARE_RESTART, RESTART, service start)
         self.before = []       # the last lines Klipper logged before it
 
@@ -161,6 +164,7 @@ class Scan(object):
         self.rollover = False
         self.place = (0, 0)
         self.recent = collections.deque(maxlen=200)   # non-Stats lines since the last start
+        self.receives = []   # the receive queue Klipper dumped for a board shutting down: (received, sent, message)
 
     def _new_session(self, session):
         self._close_print("Klipper restarted before the print finished")
@@ -243,12 +247,19 @@ class Scan(object):
                 if self.last_print and self.last_print["session"] is current and self.last_print["end"] is None:
                     match = re.search(r"position (\d+)", line)
                     self.last_print["stopped"] = ((index, offset), match.group(1) if match else "?")
+            elif line.startswith(("Dumping receive queue", "Dumping send queue")):
+                self.receives = []
+            elif line.startswith("Receive: "):
+                match = RECEIVE.match(line)
+                if match and len(self.receives) < 200:
+                    self.receives.append((float(match.group(1)), float(match.group(2)), match.group(3)))
             elif line.startswith("Transition to shutdown state: "):
                 text = line[len("Transition to shutdown state: "):].strip()
                 entries = [e for e in (parse_entry(r) for r in self.window) if e]
                 if entries:
                     entries = [e for e in entries if entries[-1][0] - e[0] <= LOOKBACK]
-                current.events.append(("shutdown", text, current.last_t, entries))
+                current.events.append(("shutdown", text, current.last_t, entries, self.receives))
+                self.receives = []
                 if self.last_print and self.last_print["session"] is current:
                     self._close_print("Klipper shut down: " + text)
 
@@ -610,8 +621,28 @@ def usb_text(event, offset=None):
 
 
 # ------------------------------------------------------------------ shutdowns
-def explain(message, before, session, usb=(False, [], [])):
-    """Plain findings for one shutdown, from the Stats lines just before it and the USB events around it."""
+def late_resend(receives):
+    """Seconds before the shutdown that the board's replies started coming in after a resend, or None.
+
+    In the receive queue Klipper dumps at a shutdown, each reply carries the time Klipper sent the command it
+    acknowledges; klippy's serialqueue.c leaves that 0 for replies that arrive while a command it had to resend
+    is still unacknowledged. Replies with 0 just before the shutdown message mean a command to the board was
+    lost on its link and only got through, late, on a resend. Stats lines come once a second, so they miss it."""
+    replies = [r for r in receives if not r[2].startswith("shutdown")]
+    shutdown = [r for r in receives if r[2].startswith("shutdown")]
+    if not replies or not shutdown or replies[-1][1] > 0:
+        return None
+    first = len(replies)
+    while first > 0 and replies[first - 1][1] == 0:
+        first -= 1
+    if first == 0:
+        return None
+    return shutdown[-1][0] - replies[first][0]
+
+
+def explain(message, before, session, usb=(False, [], []), receives=()):
+    """Plain findings for one shutdown, from the Stats lines just before it, the board's last replies and the
+    USB events around it."""
     s = summarize(before, session)
     covered, near = usb[0], usb[1]
     named = NAMED_MCU.search(message)
@@ -652,6 +683,13 @@ def explain(message, before, session, usb=(False, [], [])):
         if host_busy:
             findings.append("The Linux side fell behind: " + "; ".join(host_busy) + ". Commands then reached the "
                             "board too late.")
+        resent = late_resend(receives) if board else None
+        if resent is not None:
+            findings.append("In the last {:.1f} s before the shutdown, board '{}' answered only after Klipper had "
+                            "resent a command to it: a command was lost on the link and got through late. Klipper's "
+                            "statistics come once a second, so they can't show this.".format(resent, board) + (
+                                " " + TOOLHEAD_LINK.format(board) if board == toolhead_board(session) else
+                                " Check that board's cable and connectors."))
         if link_trouble:
             head = toolhead_board(session)
             troubled = [n for n, b in s["boards"].items() if b["retransmit"] or b["invalid"]]
@@ -827,7 +865,7 @@ def main(argv=None):
                + ("" if args.all else " (--all reads the older days too.)"))
         return 0
     report("Shutdowns ({}, the last 5 shown):".format(len(shutdowns)))
-    for session, (_, text, when, before) in shutdowns[-5:]:
+    for session, (_, text, when, before, receives) in shutdowns[-5:]:
         report("")
         report("  {}: {}".format(session.wall(when) if when is not None else "at startup",
                                  redact(text.splitlines()[0])))
@@ -838,7 +876,7 @@ def main(argv=None):
                 "{:.0f} min".format(down / 60) if down < 5400 else "{:.1f} h".format(down / 3600),
                 time.strftime("%b %d %H:%M:%S %Z", time.localtime(later[0].epoch))))
         usb = usb_around(usb_events, session, when)
-        for finding in explain(text, before, session, usb):
+        for finding in explain(text, before, session, usb, receives):
             report("    - " + finding)
         others = [(e, dt) for e, dt in usb[1] if not (e.action == "remove" and "Lost communication" in text)]
         for event, offset in others:
