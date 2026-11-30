@@ -3086,17 +3086,17 @@ index 0000000..a3aec82
 +</style>
 diff --git a/src/components/widgets/qidiBox/QidiBoxPrintDialog.vue b/src/components/widgets/qidiBox/QidiBoxPrintDialog.vue
 new file mode 100644
-index 0000000..6a71e00
+index 0000000..2bcab3f
 --- /dev/null
 +++ b/src/components/widgets/qidiBox/QidiBoxPrintDialog.vue
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,269 @@
 +<template>
 +  <app-dialog
 +    v-model="open"
 +    :title="$t('app.qidi_box.title.tool_mapping')"
 +    width="480"
-+    :save-button-disabled="!complete || sending"
-+    :save-button-loading="sending"
++    :save-button-disabled="!complete || sending || reading"
++    :save-button-loading="sending || reading"
 +    :save-button-text="$t('app.general.btn.print')"
 +    @save="handlePrint"
 +  >
@@ -3171,9 +3171,11 @@ index 0000000..6a71e00
 +  matchQidiBoxSlots,
 +  normalizeQidiColor,
 +  qidiBoxFileTools,
++  qidiBoxFileToolsUsing,
 +  qidiBoxMappingComplete,
 +  qidiBoxMappingGcode,
 +  qidiBoxSlotChoices,
++  qidiBoxToolsUsed,
 +  type QidiBoxFileMetadata,
 +  type QidiBoxFileTools,
 +  type QidiBoxSlot,
@@ -3184,6 +3186,10 @@ index 0000000..6a71e00
 +export default class QidiBoxPrintDialog extends Mixins(StateMixin, QidiBoxMixin) {
 +  mapping: Record<number, number | null> = {}
 +  sending = false
++  reading = false
++  // The tools the file uses, from the slicer's summary at its end, when the metadata doesn't name them.
++  usedTools: number[] | null = null
++  usedToolsFor: string | null = null
 +
 +  get open (): boolean {
 +    return this.$typedState.qidiBox.dialog.show
@@ -3212,8 +3218,12 @@ index 0000000..6a71e00
 +    return this.$typedGetters['files/getFile'](rootPath, filename)
 +  }
 +
-+  get fileTools (): QidiBoxFileTools {
++  get metadataTools (): QidiBoxFileTools {
 +    return qidiBoxFileTools((this.currentFile ?? {}) as QidiBoxFileMetadata)
++  }
++
++  get fileTools (): QidiBoxFileTools {
++    return qidiBoxFileToolsUsing(this.metadataTools, this.usedToolsFor === this.filename ? this.usedTools : null)
 +  }
 +
 +  get slots (): QidiBoxSlot[] {
@@ -3249,6 +3259,49 @@ index 0000000..6a71e00
 +
 +    if (this.filename && this.currentFile == null) {
 +      SocketActions.serverFilesMetadata(this.filename)
++    } else {
++      this.readUsedTools()
++    }
++  }
++
++  // QIDI's Moonraker doesn't say which tools a file uses, but the slicer's summary at the end of the file does
++  // ("; filament used [mm] = ..."). Only that tail is fetched (an HTTP range request, at most 256 KB); if the
++  // printer sends the whole file instead, the request is dropped and every filament of the project stays listed.
++  async readUsedTools () {
++    const file = this.currentFile as (QidiBoxFileMetadata & { size?: number, gcode_end_byte?: number }) | undefined
++    const filename = this.filename
++
++    if (!file || !filename || this.metadataTools.named || this.usedToolsFor === filename || this.reading) return
++
++    const size = Number(file.size ?? 0)
++    if (!(size > 0)) return
++
++    const start = Math.max(Number(file.gcode_end_byte ?? 0), size - 262144, 0)
++    const controller = new AbortController()
++    const timer = setTimeout(() => controller.abort(), 10000)
++
++    this.reading = true
++
++    try {
++      const url = await this.createFileUrlWithToken(filename, 'gcodes')
++      const response = await fetch(url, { headers: { Range: `bytes=${start}-` }, signal: controller.signal })
++
++      if (response.status !== 206) {
++        controller.abort()
++        return
++      }
++
++      const used = qidiBoxToolsUsed(await response.text())
++
++      if (filename === this.filename) {
++        this.usedTools = used
++        this.usedToolsFor = filename
++      }
++    } catch {
++      // Leave every filament of the project listed.
++    } finally {
++      clearTimeout(timer)
++      this.reading = false
 +    }
 +  }
 +
@@ -3256,6 +3309,11 @@ index 0000000..6a71e00
 +  @Watch('fileTools')
 +  onFileToolsChanged () {
 +    if (this.open) this.suggest()
++  }
++
++  @Watch('currentFile')
++  onCurrentFileChanged () {
++    if (this.open) this.readUsedTools()
 +  }
 +
 +  async handlePrint () {
@@ -6365,16 +6423,18 @@ index 0000000..ce5b06d
 +})
 diff --git a/src/util/__tests__/qidi-box-print-mapping.spec.ts b/src/util/__tests__/qidi-box-print-mapping.spec.ts
 new file mode 100644
-index 0000000..c19088d
+index 0000000..cc1a251
 --- /dev/null
 +++ b/src/util/__tests__/qidi-box-print-mapping.spec.ts
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,121 @@
 +import { describe, expect, it } from 'vitest'
 +import {
++  qidiBoxFileToolsUsing,
 +  qidiBoxMappingComplete,
 +  qidiBoxMappingGcode,
 +  qidiBoxSlotChoices,
-+  qidiBoxSlots
++  qidiBoxSlots,
++  qidiBoxToolsUsed
 +} from '../qidi-box'
 +
 +const filamentInfo = (index: number, type: string, color: string) => ({
@@ -6444,6 +6504,48 @@ index 0000000..c19088d
 +    expect(qidiBoxMappingGcode({ 0: 0 }, {})).toStrictEqual([
 +      'SAVE_VARIABLE VARIABLE=value_t0 VALUE=\'"slot0"\''
 +    ])
++  })
++})
++
++describe('qidiBoxToolsUsed', () => {
++  it('reads the tools with filament used from the slicer\'s summary', () => {
++    // The end of an OrcaSlicer 2.5 file sliced for one PLA of a four-filament project.
++    const tail = '; filament used [mm] = 359264.94, 0.00, 0.00, 0.00\n; filament used [cm3] = 864.13, 0.00, 0.00, 0.00\n'
++
++    expect(qidiBoxToolsUsed(tail)).toStrictEqual([0])
++    expect(qidiBoxToolsUsed('; filament used [mm] = 0,120.5,0,33\n')).toStrictEqual([1, 3])
++  })
++
++  it('is null for a file without the line', () => {
++    expect(qidiBoxToolsUsed('G1 X10\n; total filament used [g] = 12\n')).toBeNull()
++  })
++})
++
++describe('qidiBoxFileToolsUsing', () => {
++  const project = {
++    tools: [
++      { tool: 0, type: 'PLA', color: '#060606' },
++      { tool: 1, type: 'PLA', color: '#060606' },
++      { tool: 2, type: 'TPU', color: '#F26722' },
++      { tool: 3, type: 'TPU', color: '#FFEB31' }
++    ],
++    named: false
++  }
++
++  it('keeps only the tools the file uses, as named', () => {
++    expect(qidiBoxFileToolsUsing(project, [0])).toStrictEqual({ tools: [project.tools[0]], named: true })
++  })
++
++  it('leaves the project\'s list when the file says nothing or names no listed tool', () => {
++    expect(qidiBoxFileToolsUsing(project, null)).toBe(project)
++    expect(qidiBoxFileToolsUsing(project, [])).toBe(project)
++    expect(qidiBoxFileToolsUsing(project, [7])).toBe(project)
++  })
++
++  it('doesn\'t override tools the metadata named', () => {
++    const named = { tools: [project.tools[1]], named: true }
++
++    expect(qidiBoxFileToolsUsing(named, [0])).toBe(named)
 +  })
 +})
 diff --git a/src/util/__tests__/qidi-box-task.spec.ts b/src/util/__tests__/qidi-box-task.spec.ts
@@ -7957,10 +8059,10 @@ index 0000000..1a00e54
 +}
 diff --git a/src/util/qidi-box.ts b/src/util/qidi-box.ts
 new file mode 100644
-index 0000000..6b4f02b
+index 0000000..b7c8a33
 --- /dev/null
 +++ b/src/util/qidi-box.ts
-@@ -0,0 +1,369 @@
+@@ -0,0 +1,395 @@
 +// QIDI Box slots: Box 1 holds slots 0-3 (1A-1D), Box 2 slots 4-7 (2A-2D), and so on; slot 16 is the external spool.
 +
 +export const QIDI_BOX_EXTERNAL_SLOT = 16
@@ -8330,6 +8432,32 @@ index 0000000..6b4f02b
 +    entry.slot != null && entry.tool >= 0 && entry.tool < 16 && toolMap[entry.tool] !== entry.slot)
 +  .sort((a, b) => a.tool - b.tool)
 +  .map(({ tool, slot }) => `SAVE_VARIABLE VARIABLE=value_t${tool} VALUE='"slot${slot}"'`)
++
++// The tools a print uses, from the per-filament line OrcaSlicer, QIDI Studio and PrusaSlicer write at the end of a
++// file: "; filament used [mm] = 359264.94, 0.00, 0.00, 0.00". QIDI's Moonraker reports only the total, so the print
++// dialog reads the file's tail for it. Null when the text has no such line.
++export const qidiBoxToolsUsed = (text: string): number[] | null => {
++  const matches = [...text.matchAll(/^;\s*filament used \[mm\]\s*=(.+)$/gm)]
++  const last = matches[matches.length - 1]
++
++  if (last == null) return null
++
++  return last[1].split(',')
++    .map(value => parseFloat(value))
++    .reduce<number[]>((tools, value, tool) => {
++      if (Number.isFinite(value) && value > 0) tools.push(tool)
++      return tools
++    }, [])
++}
++
++// The file's tools narrowed to those it uses, when the metadata didn't name them and the file's own summary did.
++export const qidiBoxFileToolsUsing = (files: QidiBoxFileTools, used: number[] | null): QidiBoxFileTools => {
++  if (files.named || used == null || used.length === 0) return files
++
++  const tools = files.tools.filter(tool => used.includes(tool.tool))
++
++  return tools.length > 0 ? { tools, named: true } : files
++}
 diff --git a/src/views/Dashboard.vue b/src/views/Dashboard.vue
 index a01c43f..5ee2d11 100644
 --- a/src/views/Dashboard.vue
