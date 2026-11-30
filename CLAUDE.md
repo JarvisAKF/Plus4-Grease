@@ -87,5 +87,7 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
 - **`GREASE_BOX_DRY` after a print:** QIDI can report `slot16` or `slot-1` with a Box's filament still in the toolhead
   (CharlyBrownFR, 2026-11-26), so from 0.15.1 filament at the toolhead counts as the Box's unless QIDI names another
   Box. Not tried on a printer yet; the owner's slicer unloads at print end, so his toolhead is empty afterwards.
-- **Fluidd build 16's tool-mapping dialog** hasn't been opened on a printer yet.
+- **Fluidd's tool-mapping dialog:** build 16 opened on the owner's printer and listed all four project filaments
+  (QIDI's Moonraker has no per-tool use); build 17 reads the file's `; filament used [mm]` line with a range
+  request, not yet tried on a printer.
 - qbdisplay flicker fix: pull request #2 to CharlyBrownFR/qbdisplay-plus4, fixed and waiting for his pre-release test (not in qbdisplay 0.6.3).
