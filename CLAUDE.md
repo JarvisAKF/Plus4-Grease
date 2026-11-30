@@ -89,5 +89,6 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   Box. Not tried on a printer yet; the owner's slicer unloads at print end, so his toolhead is empty afterwards.
 - **Fluidd's tool-mapping dialog:** build 16 opened on the owner's printer and listed all four project filaments
   (QIDI's Moonraker has no per-tool use); build 17 reads the file's `; filament used [mm]` line with a range
-  request, which worked there (one row for a one-PLA file). A print started from it hasn't been checked yet.
+  request, which worked there (one row for a one-PLA file), and a print started from it loaded the chosen slot.
+  Not yet tried with a multi-color file.
 - qbdisplay flicker fix: pull request #2 to CharlyBrownFR/qbdisplay-plus4, fixed and waiting for his pre-release test (not in qbdisplay 0.6.3).
