@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.3
+- **`klipper_report.py` finds a lost command just before "Timer too close".** When a board shuts down, Klipper dumps the board's last replies, and each carries the time of the command it answers, or 0 while a command Klipper had to resend is still outstanding. The report now reads that dump and says when, in the last moments before the shutdown, the board was answering only after a resend: a command was lost on its link and got through too late. Klipper's statistics come once a second, so they can't show it; on the owner's printer every "Timer too close" on the toolhead board in five days had this, and the report had said "nothing in Klipper's statistics points to" anything.
+
 ## 0.15.2
 - **The tool-mapping dialog lists only the filaments a print uses** (Fluidd build 17). QIDI's Moonraker reports only a file's total filament, so build 16 listed every filament in the slicer project (four rows for a single-PLA print on the owner's printer). It now reads the per-filament line OrcaSlicer and QIDI Studio write at the end of the file (`; filament used [mm] = ...`), fetching only the file's last part, and lists the tools with filament. A file without that line lists them all, as before. Install with `install.sh fluidd install` and `plus4-grease-fluidd-v1.38.1-17.zip`. Not tried on a printer yet.
 
