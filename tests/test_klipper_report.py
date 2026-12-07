@@ -389,6 +389,16 @@ Transition to shutdown state: MCU 'mcu' shutdown: Timer too close"""
         gone = usb + ["2026-11-21T00:02:00.000Z 1795290120.000 remove 2-1.2.1.2 1d50/614e/100 -"]
         self.assertNotIn("The Box board is on USB", self.run_with_config(gone, self.NO_BOX))
 
+    def test_a_clock_jump_doesnt_make_a_negative_gap(self):
+        # 2026-12-06 on JarvisAKF's printer: "was gone for -2835.6 s", a reconnect logged with a time from
+        # before the disconnect, after a power-on and before the clock was synced.
+        out = self.box_log().run_with_usb([
+            self.START_LINE,
+            "2026-11-21T15:40:29.400Z 1795297229.400 remove 2-1.2.1.2 1d50/614e/100 Klipper QIDI_BOX_V1_1.1.1",
+            "2026-11-21T14:53:13.800Z 1795294393.800 add 2-1.2.1.2 1d50/614e/100 Klipper QIDI_BOX_V1_1.1.1",
+        ])
+        self.assertNotIn("was gone for -", out)
+
     def test_box_switched_off_by_hand_for_a_while(self):
         out = self.box_log().run_with_usb([
             self.START_LINE,

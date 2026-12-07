@@ -543,7 +543,9 @@ def outages(events):
             continue
         rebooted = False
         for later in events[i + 1:]:
-            if later.epoch - gone.epoch > 300:
+            # The printer has no clock battery: until it syncs the time after a power-on, its clock can be
+            # behind, so a later line can carry an earlier time. A gap measured across that means nothing.
+            if later.epoch < gone.epoch or later.epoch - gone.epoch > 300:
                 break
             if later.port != gone.port or later.action != "add":
                 continue
