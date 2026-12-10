@@ -91,4 +91,11 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   (QIDI's Moonraker has no per-tool use); build 17 reads the file's `; filament used [mm]` line with a range
   request, which worked there (one row for a one-PLA file), and a print started from it loaded the chosen slot.
   Not yet tried with a multi-color file.
+- **Planned: Box slot controls in the new Fluidd (owner's request, 2026-12-10):** per-slot Advance and Retract buttons
+  (chosen distance and speed) and a Respool mode (feed/retract, respool to a length or until the slot's
+  `runout_button` clears, stop with deceleration, auto-stop if Fluidd stops checking in, refused while printing, while
+  the Box is busy, or for the slot loaded to the toolhead). Primitive: Klipper's `FORCE_MOVE STEPPER="box_stepper
+  slotN" DISTANCE= VELOCITY= ACCEL=` (stepper names confirmed on the owner's V2.1.1 printer; `docs/plus4-notes.md`).
+  Waiting on the first supervised 5 mm test: which way a positive move goes, and whether the slot motor turns the spool.
+  The patch already carries Valve Oil's unused jog strings (`jog_in`, `jog_out`).
 - qbdisplay flicker fix: pull request #2 to CharlyBrownFR/qbdisplay-plus4, fixed and waiting for his pre-release test (not in qbdisplay 0.6.3).
