@@ -147,6 +147,8 @@ From [qbdisplay](https://github.com/CharlyBrownFR/qbdisplay-plus4) (CharlyBrownF
 | Box self-check | `BOX_SELF_INSPECTION` |
 | Automatic reload on/off | `SAVE_VARIABLE VARIABLE=auto_reload_detect VALUE=<0/1>` |
 
+**Runtime-confirmed (JarvisAKF's printer, V2.1.1, 2026-12-10), from `printer/objects/query?gcode`:** besides the commands above, Klipper knows `RUN_STEPPER`, `SLOT_PROMPT_MOVE`, `SLOT_UNLOAD`, `BOX_PRINT_START`, `BOX_TEMP_SET`, `BOX_TEMP_READ`, `DISABLE_BOX_HEATER`, `BOX_START_DRYING`, `BOX_STOP_DRYING` and `SET_BOX_TEMP_CONTROL` (the last three with Chinese help text), none of which QIDI's touchscreen is known to send, plus Klipper's own `FORCE_MOVE` (enabled on that printer). `box_stepper slot0` reports only `runout_button` and `rfid_state`. `RUN_STEPPER` and `SLOT_PROMPT_MOVE` look like ways to move one slot's motor, which a respooling mode would need; their parameters aren't known yet (no help text) and none of them has been run.
+
 `box_extras.boxes[b]` also has `box_inserted_<i>` and `filament_inserted_<i>` for each slot, and the Box's AHT20 readings. Without a Box (unplugged), QIDI comments the Box out of `box.cfg` and restarts Klipper; `box_extras` is then gone and the external spool is in `multi_color_controller.extra.filament_info`.
 
 QIDI's display file (`800_480.tft`) is flashed by copying a new one to `/root/800_480.tft` and restarting `makerbase-client`, which loads it onto the screen and deletes it when done; QIDI keeps the previous one as `/root/800_480.tft.bak`.
