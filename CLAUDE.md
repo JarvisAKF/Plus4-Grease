@@ -98,4 +98,9 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   slotN" DISTANCE= VELOCITY= ACCEL=` (stepper names confirmed on the owner's V2.1.1 printer; `docs/plus4-notes.md`).
   Waiting on the first supervised 5 mm test: which way a positive move goes, and whether the slot motor turns the spool.
   The patch already carries Valve Oil's unused jog strings (`jog_in`, `jog_out`).
+  Also wanted: an adjustable fast-feed length and speed for loading (for different tube lengths). QIDI's 1.7.1
+  `box_stepper.so` has `slot_load_length_1..4` with `_speed`/`_accel`, `slot_unload_length_1(_speed/_accel)` and
+  `extruder_(un)load_length_N(_speed/_accel)`, set nowhere in QIDI's stock configs, so built-in defaults. If V2.1.1
+  reads them as config options (test: add one to a `[box_stepper slotN]` section; Klipper rejects unknown options),
+  Plus4 Grease can set them, and Valve Oil's unused "Load/unload motion" panel strings in the patch fit the UI.
 - qbdisplay flicker fix: pull request #2 to CharlyBrownFR/qbdisplay-plus4, fixed and waiting for his pre-release test (not in qbdisplay 0.6.3).
