@@ -103,4 +103,14 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   `extruder_(un)load_length_N(_speed/_accel)`, set nowhere in QIDI's stock configs, so built-in defaults. If V2.1.1
   reads them as config options (test: add one to a `[box_stepper slotN]` section; Klipper rejects unknown options),
   Plus4 Grease can set them, and Valve Oil's unused "Load/unload motion" panel strings in the patch fit the UI.
+  Reference: BubbleTOOLS' "QIDI Box Control V3.8" for the Plus 5 (handed over 2026-12-10; private, no licence for
+  its own code, so don't copy it into this repo without the author's written OK). Manual moves are 50 mm
+  `FORCE_MOVE` chunks (stepper `slotN` on the Plus 5); a Klipper module streams continuous respooling with a 4 s
+  keepalive lease and 100 ms end-of-filament detection; modes block printing and QIDI's automatic loading
+  (`auto_init_detect` 0, `RELOAD_ALL` wrapped). Author's lessons: **QIDI's automatic feed must be off first**, or the
+  Box sees filament at the slot sensor and pulls it back (only unplugging stopped it); threading for respooling
+  means opening the slot sensor with a donor filament from the top, pushing the filament to the winder wheels, turning
+  the gear by hand 10-15 mm to the sensor, then winding until it just shows. Plus 5 defaults: positive = feed,
+  respool 250 mm/s, prepare -350 mm at 100 mm/s. On the Plus 4, check what triggers the feed on insertion
+  (`auto_read_rfid`, `auto_init_detect`, `auto_reload_detect`, the slot sensor's callback) before any respool test.
 - qbdisplay flicker fix: pull request #2 to CharlyBrownFR/qbdisplay-plus4, fixed and waiting for his pre-release test (not in qbdisplay 0.6.3).
