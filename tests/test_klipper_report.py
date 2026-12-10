@@ -389,6 +389,15 @@ Transition to shutdown state: MCU 'mcu' shutdown: Timer too close"""
         gone = usb + ["2026-11-21T00:02:00.000Z 1795290120.000 remove 2-1.2.1.2 1d50/614e/100 -"]
         self.assertNotIn("The Box board is on USB", self.run_with_config(gone, self.NO_BOX))
 
+    def test_no_negative_downtime_after_a_clock_jump(self):
+        # 2026-12-06 on JarvisAKF's printer: "stayed shut down until it started again -377 min later". The
+        # session's wall clock was behind (no clock battery), so its shutdown landed after the next start.
+        log = Log().stats(3).stats(2, step=15000.0).add("Transition to shutdown state: Lost communication with MCU 'U_1'")
+        log.add("Start printer at Sat Nov 21 18:26:40 2026 (1795307200.0 50.0)").stats(3)
+        out = log.run()
+        self.assertIn("Lost communication with MCU 'U_1'", out)
+        self.assertNotIn("stayed shut down", out)
+
     def test_a_clock_jump_doesnt_make_a_negative_gap(self):
         # 2026-12-06 on JarvisAKF's printer: "was gone for -2835.6 s", a reconnect logged with a time from
         # before the disconnect, after a power-on and before the clock was synced.

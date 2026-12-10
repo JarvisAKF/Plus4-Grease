@@ -874,6 +874,8 @@ def main(argv=None):
         later = [s for s in sessions if s.started and session.epoch is not None and s.epoch > session.epoch]
         if later and when is not None:
             down = later[0].epoch - (session.epoch + when - session.mono)
+        # A start logged with an earlier clock than the shutdown (no clock battery, time not yet synced) says nothing.
+        if later and when is not None and down >= 0:
             report("    Klipper stayed shut down until it started again {} later ({}).".format(
                 "{:.0f} min".format(down / 60) if down < 5400 else "{:.1f} h".format(down / 3600),
                 time.strftime("%b %d %H:%M:%S %Z", time.localtime(later[0].epoch))))
