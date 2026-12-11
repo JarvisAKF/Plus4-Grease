@@ -96,7 +96,12 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   `runout_button` clears, stop with deceleration, auto-stop if Fluidd stops checking in, refused while printing, while
   the Box is busy, or for the slot loaded to the toolhead). Primitive: Klipper's `FORCE_MOVE STEPPER="box_stepper
   slotN" DISTANCE= VELOCITY= ACCEL=` (stepper names confirmed on the owner's V2.1.1 printer; `docs/plus4-notes.md`).
-  Waiting on the first supervised 5 mm test: which way a positive move goes, and whether the slot motor turns the spool.
+  **Supervised 5 mm test done (2026-12-10, slot 3):** positive = feed into the Box towards the hub, negative = back out,
+  the spool turns with it (geared), no errors. **Open blocker:** with `auto_read_rfid`, `auto_init_detect` and
+  `auto_reload_detect` all 0 the Box still runs its insertion routine (feed to hub, back off, twice) when filament is
+  pushed in, so those switches don't stop it; most likely `box_stepper.so`'s slot-sensor callback. Find what disables
+  it (candidates: `DISABLE_ALL_SENSOR`, the slot's `runout_button`) before any respool test. V2.1.1 still has
+  `RUN_STEPPER`, `SLOT_PROMPT_MOVE`, `SLOT_UNLOAD` and the `slot/extruder_(un)load_length_N` names.
   The patch already carries Valve Oil's unused jog strings (`jog_in`, `jog_out`).
   Also wanted: an adjustable fast-feed length and speed for loading (for different tube lengths). QIDI's 1.7.1
   `box_stepper.so` has `slot_load_length_1..4` with `_speed`/`_accel`, `slot_unload_length_1(_speed/_accel)` and
@@ -111,6 +116,5 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   Box sees filament at the slot sensor and pulls it back (only unplugging stopped it); threading for respooling
   means opening the slot sensor with a donor filament from the top, pushing the filament to the winder wheels, turning
   the gear by hand 10-15 mm to the sensor, then winding until it just shows. Plus 5 defaults: positive = feed,
-  respool 250 mm/s, prepare -350 mm at 100 mm/s. On the Plus 4, check what triggers the feed on insertion
-  (`auto_read_rfid`, `auto_init_detect`, `auto_reload_detect`, the slot sensor's callback) before any respool test.
+  respool 250 mm/s, prepare -350 mm at 100 mm/s. On the Plus 4 the sign matches (positive = feed).
 - qbdisplay flicker fix: pull request #2 to CharlyBrownFR/qbdisplay-plus4, fixed and waiting for his pre-release test (not in qbdisplay 0.6.3).
