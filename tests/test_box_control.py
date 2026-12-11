@@ -104,19 +104,32 @@ class FakeToolhead(object):
         self.reactor = reactor
         self.mcu = FakeMcu(reactor)
         self.print_time = 0.
+        self.step_gen_time = 0.
+        self.kin_flush_delay = 0.02
+        self.step_generators = []
+
+    def register_step_generator(self, handler):
+        self.step_generators.append(handler)
+
+    def _flush(self, when):
+        for sg in self.step_generators:
+            sg(when)
 
     def get_last_move_time(self):
         self.print_time = max(self.print_time, self.reactor.t + 0.25)
         return self.print_time
 
     def _advance_move_time(self, when):
+        # As Klipper's: step generators run up to print_time less the kinematic flush delay.
         self.print_time = max(self.print_time, when)
+        self._flush(self.print_time - self.kin_flush_delay)
 
     def note_kinematic_activity(self, when, set_step_gen_time=False):
-        pass
+        if set_step_gen_time:
+            self.step_gen_time = max(self.step_gen_time, when)
 
     def flush_step_generation(self):
-        pass
+        self._flush(self.step_gen_time)
 
     def wait_moves(self):
         if self.print_time > self.reactor.t:
@@ -128,6 +141,7 @@ class FakeStepper(object):
         self.name = name
         self.trapq, self.kin = "toolhead-trapq", "extruder-kin"
         self.generated = 0.
+        self.last_flush = 0.
 
     def set_stepper_kinematics(self, kin):
         old, self.kin = self.kin, kin
@@ -141,7 +155,13 @@ class FakeStepper(object):
         pass
 
     def generate_steps(self, when):
-        self.generated = max(self.generated, when)
+        # itersolve takes each flush time as its new start: going back and then forward again re-sends steps
+        # already queued, which the Box MCU's stepcompress rejects ("Invalid sequence").
+        if when < self.generated and isinstance(self.trapq, FakeTrapq):
+            raise RuntimeError("stepcompress: Invalid sequence")
+        if isinstance(self.trapq, FakeTrapq):
+            self.generated = max(self.generated, when)
+        self.last_flush = when
 
 
 class FakeForceMove(object):
@@ -294,6 +314,9 @@ class FakeConfig(object):
 
 def make():
     printer = FakePrinter()
+    # QIDI's Klipper generates the Box motors' steps from the toolhead's pass too (seen on the printer).
+    for stepper in printer.steppers:
+        printer.toolhead.register_step_generator(stepper.generate_steps)
     control = box.load_config(FakeConfig(printer))
     printer.handlers["klippy:connect"]()
     printer.objects["plus4_grease_box"] = control
@@ -395,6 +418,8 @@ class MotionTests(unittest.TestCase):
         self.assertAlmostEqual(LIB.trapqs[-1].position(1e9), 50., places=6)
         self.check_profile(segs, 20.)
         stepper = self.printer.steppers[0]
+        last = segs[-1]
+        self.assertGreaterEqual(stepper.generated, last[0] + last[1] + last[2] + last[3] - 1e-9)  # every step sent
         self.assertEqual((stepper.trapq, stepper.kin), ("toolhead-trapq", "extruder-kin"))
         self.assertEqual(self.printer.force_move.restored, [("box_stepper slot0", False)])
         self.assertIsNone(self.printer.shutdown)

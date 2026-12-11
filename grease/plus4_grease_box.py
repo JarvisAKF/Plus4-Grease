@@ -10,6 +10,12 @@
 # and the Box motors are "box_stepper slotN". The motion queueing follows Klipper's own force_move.py
 # (Copyright (C) 2018-2019 Kevin O'Connor <kevin@koconnor.net>, GNU GPLv3).
 #
+# Steps are generated only from the toolhead's own step-generation pass (a step generator registered at
+# connect), never from this module's loop. QIDI's Klipper already generates the Box motors' steps from
+# that pass, and itersolve takes each flush time as its new start: a pass with an earlier time than this
+# module's own call rewinds it, the next call re-sends steps already queued, and the Box MCU's
+# stepcompress shuts Klipper down with "Invalid sequence" (seen on the first run, 2026-12-10).
+#
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
 # The printer runs Python 3.7: keep it to 3.7 syntax.
@@ -59,6 +65,8 @@ class BoxControl:
         self.moved = 0.
         self.velocity = 0.
         self.slots = 0
+        self.gen_stepper = None   # the Box motor being moved, while its steps come from our trapq
+        self.registered = False
         self.printer.register_event_handler("klippy:connect", self._connect)
         self.gcode.register_command("GREASE_BOX_MOVE", self.cmd_GREASE_BOX_MOVE,
                                     desc=self.cmd_GREASE_BOX_MOVE_help)
@@ -69,6 +77,10 @@ class BoxControl:
         webhooks.register_endpoint("plus4_grease_box/stop", self.handle_stop)
 
     def _connect(self):
+        toolhead = self.printer.lookup_object("toolhead")
+        if hasattr(toolhead, "register_step_generator") and not self.registered:
+            toolhead.register_step_generator(self._generate_steps)
+            self.registered = True
         self.slots = 0
         while (self.slots < SLOTS
                and self.printer.lookup_object("box_stepper slot%d" % self.slots, None) is not None):
@@ -242,6 +254,11 @@ class BoxControl:
         self.moved = self.velocity = 0.
         self.stop_requested = False
 
+    def _generate_steps(self, flush_time):
+        stepper = self.gen_stepper
+        if stepper is not None:
+            stepper.generate_steps(flush_time)
+
     def _phases(self, distance, speed):
         """[duration, acceleration] for a trapezoid move of |distance| at speed."""
         dist = abs(distance)
@@ -256,6 +273,8 @@ class BoxControl:
         stepper = force_move.steppers.get("box_stepper slot%d" % slot)
         if stepper is None:
             raise error("Box motor box_stepper slot%d not found" % slot)
+        if not self.registered:
+            raise error("This Klipper's toolhead has no register_step_generator: Box control can't run here")
         for name in ("_advance_move_time", "note_kinematic_activity", "flush_step_generation",
                      "get_last_move_time", "wait_moves"):
             if not hasattr(toolhead, name):
@@ -277,6 +296,7 @@ class BoxControl:
             prev_kin = stepper.set_stepper_kinematics(kin)
             prev_trapq = stepper.set_trapq(trapq)
             stepper.set_position((0., 0., 0.))
+            self.gen_stepper = stepper
             tail = toolhead.get_last_move_time()
             x = v = 0.
             empty_since = None
@@ -335,7 +355,6 @@ class BoxControl:
                 x += direction * (v + target) * duration / 2.
                 tail += duration
                 v = target
-                stepper.generate_steps(tail)
                 toolhead.note_kinematic_activity(tail, set_step_gen_time=True)
                 toolhead._advance_move_time(tail)
                 self.moved, self.velocity = abs(x), v
@@ -346,6 +365,7 @@ class BoxControl:
             if self.printer.get_state_message()[1] != "ready":
                 raise RuntimeError("Klipper stopped during a Box move")
             toolhead.flush_step_generation()
+            self.gen_stepper = None
             ffi_lib.trapq_finalize_moves(trapq, tail + 99999.9, tail + 99999.9)
             stepper.set_trapq(prev_trapq)
             stepper.set_stepper_kinematics(prev_kin)
@@ -365,6 +385,7 @@ class BoxControl:
                     self.message = "Wound %.0f mm; the slot sensor still sees filament" % self.moved
             logging.info("plus4_grease_box: slot%d %s %s, %.1f mm", slot, kind, self.outcome, self.moved)
         except Exception:
+            self.gen_stepper = None
             self.outcome = "fault"
             logging.exception("plus4_grease_box: motion fault")
             self.printer.invoke_shutdown("Plus4 Grease Box control: motion fault (see klippy.log)")
