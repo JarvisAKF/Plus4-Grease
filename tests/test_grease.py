@@ -58,7 +58,7 @@ class FakeSudo(object):
                 os.rmdir(self.where(args[-1]))
             except OSError:
                 return subprocess.CompletedProcess(command, 1, stdout="not empty")
-        elif args[0] not in ("udevadm", system.SCRIPT):
+        elif args[0] not in ("udevadm", "systemctl", system.SCRIPT):
             raise AssertionError("unexpected sudo command {}".format(args))
         return subprocess.CompletedProcess(command, 0, stdout="")
 
@@ -92,6 +92,8 @@ class FakeKlipper(object):
     def __init__(self, ready=True, loaded=None, commands=QIDI_COMMANDS):
         self.ready = ready
         self.restarts = 0
+        self.service_restarts = 0
+        self.pid = 100
         self.loaded = loaded
         self.have = commands
 
@@ -106,6 +108,14 @@ class FakeKlipper(object):
 
     def restart_and_wait(self):
         self.restarts += 1
+        return self.ready
+
+    def process_id(self):
+        return self.pid
+
+    def wait_ready(self, before=None):
+        self.service_restarts += 1
+        self.pid += 1
         return self.ready
 
 
@@ -410,7 +420,11 @@ class OptInTests(unittest.TestCase):
         module = self.printer.paths.file("~/klipper/klippy/extras/plus4_grease_box.py")
         core.install(self.printer.paths, FakeKlipper(), self.printer.report)
         self.assertFalse(os.path.exists(module))  # off unless asked
-        core.install(self.printer.paths, FakeKlipper(), self.printer.report, options=["box-control"])
+        klipper = FakeKlipper()
+        core.install(self.printer.paths, klipper, self.printer.report, options=["box-control"])
+        # A new Klipper process, so the module is imported: Klipper's RESTART keeps the one it already has.
+        self.assertIn(["systemctl", "restart", "klipper"], self.printer.sudo.calls)
+        self.assertEqual((klipper.service_restarts, klipper.restarts), (1, 0))
         text = self.printer.text("printer.cfg")
         self.assertIn("[force_move]\nenable_force_move : True\n\n# Plus4 Grease (--box-control): Box slot motor "
                       "control.\n[include plus4-grease-box-control.cfg]\n", text)

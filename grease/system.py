@@ -94,6 +94,12 @@ def _sudo(runner, *command):
     return done.returncode == 0, (done.stdout or "").strip()
 
 
+def restart_klipper_service(runner=None):
+    """A new Klipper process, which is what loads a changed module in ~/klipper/klippy/extras: Klipper's own
+    RESTART keeps running the copy it imported at start (seen with 0.16.0's Box control module)."""
+    return _sudo(runner, "systemctl", "restart", "klipper")
+
+
 def write_owned(path, text, scratch, runner=None):
     """Write a file only root can change (QIDI's Box templates), keeping its owner and mode."""
     try:

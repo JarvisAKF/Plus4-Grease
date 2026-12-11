@@ -346,6 +346,79 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(core.feature_status(texts, feature), "applied")
 
 
+class RestartTests(unittest.TestCase):
+    """An install that writes a Klipper module restarts the klipper service: Klipper's RESTART keeps running
+    the module it imported at start (0.16.0's, on the owner's printer, after 0.16.1 was installed)."""
+
+    class Klipper(object):
+        def __init__(self):
+            self.calls = []
+
+        def process_id(self):
+            return 7
+
+        def wait_ready(self, before=None):
+            self.calls.append(("wait_ready", before))
+            return True
+
+        def restart_and_wait(self):
+            self.calls.append(("restart",))
+            return True
+
+    def runner(self, ok):
+        import subprocess
+        def run(command, **kwargs):
+            self.commands.append(command)
+            return subprocess.CompletedProcess(command, 0 if ok else 1, stdout="" if ok else "denied")
+        return run
+
+    def setUp(self):
+        self.commands, self.lines = [], []
+
+    def test_box_control_writes_a_module(self):
+        from grease import core, edits
+        self.assertTrue(core.loads_modules([f for f in edits.FEATURES if f.id == "box_control"]))
+        self.assertFalse(core.loads_modules([f for f in edits.FEATURES if f.id != "box_control"]))
+
+    def test_a_module_restarts_the_service(self):
+        from grease import core
+        klipper = self.Klipper()
+        self.assertTrue(core.restart_klipper(klipper, self.lines.append, self.runner(True), modules=True))
+        self.assertEqual(self.commands, [["sudo", "systemctl", "restart", "klipper"]])
+        self.assertEqual(klipper.calls, [("wait_ready", 7)])
+
+    def test_without_the_service_it_falls_back_to_restart_and_says_so(self):
+        from grease import core
+        klipper = self.Klipper()
+        self.assertTrue(core.restart_klipper(klipper, self.lines.append, self.runner(False), modules=True))
+        self.assertEqual(klipper.calls, [("restart",)])
+        self.assertIn("next power-up", self.lines[0])
+
+    def test_config_only_changes_use_restart(self):
+        from grease import core
+        klipper = self.Klipper()
+        core.restart_klipper(klipper, self.lines.append, self.runner(True), modules=False)
+        self.assertEqual((self.commands, klipper.calls), ([], [("restart",)]))
+
+    def test_wait_ready_ignores_the_old_process(self):
+        from grease import klipper as kl
+        answers = iter([("ready", 7), ("unknown", None), ("ready", 8)])
+        now = [0.]
+        k = kl.Klipper(sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0])
+        current = {}
+
+        def get(path):
+            state, pid = current["v"]
+            return {"state": state, "process_id": pid}
+
+        def state():
+            current["v"] = next(answers)
+            return current["v"][0]
+        k._get, k.state = get, state
+        self.assertTrue(k.wait_ready(before=7))
+        self.assertEqual(current["v"], ("ready", 8))
+
+
 class CheckTests(unittest.TestCase):
     def setUp(self):
         self.printer, self.control = make()

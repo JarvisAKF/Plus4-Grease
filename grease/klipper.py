@@ -55,19 +55,29 @@ class Klipper(object):
         if job in ("printing", "paused"):
             raise GreaseError("The printer is {}. Run this again when it's idle.".format(job))
 
+    def process_id(self):
+        """The Klipper process's id, or None if unreachable."""
+        try:
+            return self._get("/printer/info").get("process_id")
+        except Exception:  # noqa: BLE001
+            return None
+
     def restart_and_wait(self):
         """RESTART reloads the config. Returns True once Klipper is ready again."""
         try:
             self._post("/printer/restart")
         except Exception:  # noqa: BLE001 - the restart drops the connection sometimes
             pass
+        return self.wait_ready()
+
+    def wait_ready(self, before=None):
+        """True once Klipper is ready, False on an error or shutdown. With before (a process id), only a new
+        Klipper process counts, so the old one's state isn't taken for the new one's."""
         self.sleep(3)
         deadline = self.clock() + self.timeout
         while self.clock() < deadline:
             state = self.state()
-            if state == "ready":
-                return True
-            if state in ("error", "shutdown"):
-                return False
+            if state in ("ready", "error", "shutdown") and (before is None or self.process_id() != before):
+                return state == "ready"
             self.sleep(2)
         return False

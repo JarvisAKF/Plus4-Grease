@@ -545,6 +545,24 @@ def recorded_features(paths):
     return features_for(load_state(paths).get("firmware"))
 
 
+def loads_modules(features):
+    """Whether the features write a Klipper module (a .py file in the home folder, under klippy/extras)."""
+    return any(name.startswith("~/") and name.endswith(".py") for f in features for name, _ in (f.files or ()))
+
+
+def restart_klipper(klipper, report, runner=None, modules=False):
+    """Klipper's RESTART, or with modules a restart of the klipper service: RESTART reloads the config but keeps
+    running the modules Klipper imported at start, so a changed one would only load at the next power-up."""
+    if modules:
+        before = klipper.process_id()
+        ok, output = system.restart_klipper_service(runner)
+        if ok:
+            return klipper.wait_ready(before)
+        report("Couldn't restart the klipper service ({}), so Klipper's RESTART is used instead: the new Klipper "
+               "module loads at the next power-up.".format(output or "no reason given"))
+    return klipper.restart_and_wait()
+
+
 def install(paths, klipper, report, dry_run=False, replace_own=False, runner=None, root=None, options=(),
             firmware=None):
     """firmware: the version read from the printer. It picks the change list and is recorded for status and
@@ -611,15 +629,16 @@ def install(paths, klipper, report, dry_run=False, replace_own=False, runner=Non
     if own_values:
         new_state["own_values"] = own_values
     save_state(paths, new_state)
+    modules = loads_modules([row.feature for row in todo])
     report("Restarting Klipper to load the changes...")
-    if not klipper.restart_and_wait():
+    if not restart_klipper(klipper, report, runner, modules):
         report("Klipper didn't come back ready. Putting the files back...")
         restore(paths, folder, names, runner)
         if usb == "available":
             system.uninstall(paths, report, runner)
             state["applied"] = sorted(set(state.get("applied", [])) - {"usb_event_log"})
         save_state(paths, dict(state))
-        klipper.restart_and_wait()
+        restart_klipper(klipper, report, runner, modules)
         raise GreaseError("Klipper didn't start with the changes, so they were taken out again. Nothing "
                           "is left changed. Please report this with ~/printer_data/logs/klippy.log.")
     check_loaded(klipper, [row.feature for row in todo], report)
