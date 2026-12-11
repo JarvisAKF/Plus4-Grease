@@ -101,7 +101,9 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   `auto_reload_detect` all 0 the Box still runs its insertion routine (feed to hub, back off, twice) when filament is
   pushed in, and `enable_box` 0 doesn't stop it either; `DISABLE_ALL_SENSOR` only touches print sensors. Most likely
   `box_stepper.so`'s slot-sensor callback, unconditional; the respool mode may have to work around it (stop with the
-  filament just clear of the slot sensor, as BubbleTOOLS does) rather than switch it off. V2.1.1 still has
+  filament just clear of the slot sensor, as BubbleTOOLS does) rather than switch it off. The slot sensor's
+  `runout_button` reads 0 with filament, 1 empty, so the routine likely fires on the 1-to-0 change; BubbleTOOLS' donor
+  filament holds the sensor at 0 while the spool's filament is threaded, so that change never happens (inferred). V2.1.1 still has
   `RUN_STEPPER`, `SLOT_PROMPT_MOVE`, `SLOT_UNLOAD` and the `slot/extruder_(un)load_length_N` names.
   The patch already carries Valve Oil's unused jog strings (`jog_in`, `jog_out`).
   Also wanted: an adjustable fast-feed length and speed for loading (for different tube lengths). QIDI's 1.7.1
