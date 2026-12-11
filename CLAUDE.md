@@ -101,8 +101,8 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   `auto_reload_detect` all 0 the Box still runs its insertion routine (feed to hub, back off, twice) when filament is
   pushed in, and `enable_box` 0 doesn't stop it either; `DISABLE_ALL_SENSOR` only touches print sensors. Most likely
   `box_stepper.so`'s slot-sensor callback, unconditional; the respool mode may have to work around it (stop with the
-  filament just clear of the slot sensor, as BubbleTOOLS does) rather than switch it off. The slot sensor's
-  `runout_button` reads 0 with filament, 1 empty, so the routine likely fires on the 1-to-0 change; BubbleTOOLS' donor
+  filament just clear of the slot sensor, as BubblePRINTS does) rather than switch it off. The slot sensor's
+  `runout_button` reads 0 with filament, 1 empty, so the routine likely fires on the 1-to-0 change; BubblePRINTS' donor
   filament holds the sensor at 0 while the spool's filament is threaded, so that change never happens (inferred). V2.1.1 still has
   `RUN_STEPPER`, `SLOT_PROMPT_MOVE`, `SLOT_UNLOAD` and the `slot/extruder_(un)load_length_N` names.
   The patch already carries Valve Oil's unused jog strings (`jog_in`, `jog_out`).
@@ -111,10 +111,11 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   `extruder_(un)load_length_N(_speed/_accel)`, set nowhere in QIDI's stock configs, so built-in defaults. If V2.1.1
   reads them as config options (test: add one to a `[box_stepper slotN]` section; Klipper rejects unknown options),
   Plus4 Grease can set them, and Valve Oil's unused "Load/unload motion" panel strings in the patch fit the UI.
-  Reference: BubbleTOOLS' "QIDI Box Control V3.8" for the Plus 5 (handed over 2026-12-10). **2026-12-10: the author
-  agreed in writing that it can go into Plus4 Grease, credited to BubbleTOOLS**, but wants a licence agreed before
-  it's published and is looking into it. This repo is GPL-3.0, so don't commit its code until he names a licence that
-  can be combined with GPL-3.0 (GPL-3.0 itself, or MIT/BSD/Apache-2.0); then add the credit to `NOTICE.md`. Manual moves are 50 mm
+  Reference: BubblePRINTS' "QIDI Box Control V3.8" for the Plus 5 (handed over 2026-12-10). **2026-12-10: the author
+  agreed in writing that its Box control code can go into Plus4 Grease under GPL-3.0, credited to BubblePRINTS**
+  (his name for his CAD, 3D printing and software work; not BubbleTOOLS), respecting any third-party licences in it.
+  When any of it lands: credit BubblePRINTS in `NOTICE.md`, and check the parts it took from others (e.g. Valve Oil,
+  QIDI) keep their own licences and credits. Manual moves are 50 mm
   `FORCE_MOVE` chunks (stepper `slotN` on the Plus 5); a Klipper module streams continuous respooling with a 4 s
   keepalive lease and 100 ms end-of-filament detection; modes block printing and QIDI's automatic loading
   (`auto_init_detect` 0, `RELOAD_ALL` wrapped). Author's lessons: **QIDI's automatic feed must be off first**, or the
