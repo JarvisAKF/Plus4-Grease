@@ -328,6 +328,24 @@ def segments(printer, slot):
         LIB.trapqs[-1].segments
 
 
+class UpdateTests(unittest.TestCase):
+    def test_install_updates_the_0_16_0_module(self):
+        import subprocess
+        from grease import core, edits
+        feature = [f for f in edits.FEATURES if f.id == "box_control"][0]
+        try:
+            old = subprocess.run(["git", "-C", os.path.join(HERE, ".."), "show", "79f9fd2:grease/plus4_grease_box.py"],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout.decode("utf-8")
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("needs the git history (0.16.0's module)")
+        cfg = dict(feature.files)[edits.BOX_CONTROL_FILE]
+        edit = feature.edits[0]
+        texts = {edits.BOX_CONTROL_MODULE: old, edits.BOX_CONTROL_FILE: cfg, edit.file: edit.replace}
+        self.assertEqual(core.feature_status(texts, feature), "update")
+        texts[edits.BOX_CONTROL_MODULE] = dict(feature.files)[edits.BOX_CONTROL_MODULE]
+        self.assertEqual(core.feature_status(texts, feature), "applied")
+
+
 class CheckTests(unittest.TestCase):
     def setUp(self):
         self.printer, self.control = make()

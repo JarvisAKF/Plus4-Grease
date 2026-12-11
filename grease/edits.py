@@ -550,5 +550,10 @@ FEATURES = (
         ),
         files=((BOX_CONTROL_MODULE, BOX_CONTROL_PY), (BOX_CONTROL_FILE, BOX_CONTROL_CFG)),
         option="box-control",
+        replaces=(
+            # 0.16.0's module, which generated steps from its own loop as well as the toolhead's pass: the
+            # first move on a printer shut Klipper down ("Invalid sequence" on the Box board).
+            (BOX_CONTROL_MODULE, "4fc38a2c0f9ab0a4a2224d07a7765fbe3df790ea00053395542c159ca6089639"),
+        ),
     ),
 )
