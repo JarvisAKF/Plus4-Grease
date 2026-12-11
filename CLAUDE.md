@@ -108,8 +108,10 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   `extruder_(un)load_length_N(_speed/_accel)`, set nowhere in QIDI's stock configs, so built-in defaults. If V2.1.1
   reads them as config options (test: add one to a `[box_stepper slotN]` section; Klipper rejects unknown options),
   Plus4 Grease can set them, and Valve Oil's unused "Load/unload motion" panel strings in the patch fit the UI.
-  Reference: BubbleTOOLS' "QIDI Box Control V3.8" for the Plus 5 (handed over 2026-12-10; private, no licence for
-  its own code, so don't copy it into this repo without the author's written OK). Manual moves are 50 mm
+  Reference: BubbleTOOLS' "QIDI Box Control V3.8" for the Plus 5 (handed over 2026-12-10). **2026-12-10: the author
+  agreed in writing that it can go into Plus4 Grease, credited to BubbleTOOLS**, but wants a licence agreed before
+  it's published and is looking into it. This repo is GPL-3.0, so don't commit its code until he names a licence that
+  can be combined with GPL-3.0 (GPL-3.0 itself, or MIT/BSD/Apache-2.0); then add the credit to `NOTICE.md`. Manual moves are 50 mm
   `FORCE_MOVE` chunks (stepper `slotN` on the Plus 5); a Klipper module streams continuous respooling with a 4 s
   keepalive lease and 100 ms end-of-filament detection; modes block printing and QIDI's automatic loading
   (`auto_init_detect` 0, `RELOAD_ALL` wrapped). Author's lessons: **QIDI's automatic feed must be off first**, or the
