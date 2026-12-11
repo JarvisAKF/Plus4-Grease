@@ -535,9 +535,13 @@ FEATURES = (
         edits=(
             Edit(
                 file="printer.cfg",
+                # [print_stats_manager] after it is V2.1.1's (and 1.8.x's), with the Box: 1.6.0 has [force_move]
+                # but no Box, and is left alone.
                 find=(
                     "[force_move]\n"
                     "enable_force_move : True\n"
+                    "\n"
+                    "[print_stats_manager]\n"
                 ),
                 replace=(
                     "[force_move]\n"
@@ -545,6 +549,8 @@ FEATURES = (
                     "\n"
                     "# Plus4 Grease (--box-control): Box slot motor control.\n"
                     "[include {}]\n"
+                    "\n"
+                    "[print_stats_manager]\n"
                 ).format(BOX_CONTROL_FILE),
             ),
         ),
@@ -554,6 +560,8 @@ FEATURES = (
             # 0.16.0's module, which generated steps from its own loop as well as the toolhead's pass: the
             # first move on a printer shut Klipper down ("Invalid sequence" on the Box board).
             (BOX_CONTROL_MODULE, "4fc38a2c0f9ab0a4a2224d07a7765fbe3df790ea00053395542c159ca6089639"),
+            # 0.16.0 and 0.16.1's config file, written with Windows line endings (Klipper read it all the same).
+            (BOX_CONTROL_FILE, "27f33dba5d6ea083c12d3f0a66773fd425fecc15ef0af396932a0bdb1eae7459"),
         ),
     ),
 )

@@ -344,6 +344,29 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(core.feature_status(texts, feature), "update")
         texts[edits.BOX_CONTROL_MODULE] = dict(feature.files)[edits.BOX_CONTROL_MODULE]
         self.assertEqual(core.feature_status(texts, feature), "applied")
+        # 0.16.0 and 0.16.1 wrote the config file with CRLF line endings: install updates it too.
+        texts[edits.BOX_CONTROL_FILE] = cfg.replace("\n", "\r\n")
+        self.assertEqual(core.feature_status(texts, feature), "update")
+
+    def test_files_have_unix_line_endings(self):
+        from grease import edits
+        feature = [f for f in edits.FEATURES if f.id == "box_control"][0]
+        for name, text in feature.files:
+            self.assertNotIn("\r", text, name)
+
+    def test_the_include_goes_where_v2_1_1_has_it_and_not_on_1_6_0(self):
+        from grease import core, edits
+        feature = [f for f in edits.FEATURES if f.id == "box_control"][0]
+        stock = os.path.join(HERE, "..", "stock")
+        for version, want in (("plus4-2.1.1", "available"), ("plus4-1.6.0", "skipped")):
+            with open(os.path.join(stock, version, "printer.cfg"), encoding="utf-8", newline="") as handle:
+                text = handle.read()
+            self.assertEqual(core.feature_status({"printer.cfg": text}, feature._replace(files=())), want, version)
+        # The owner's printer.cfg after 0.16.0 and 0.16.1 installed it (inserted after enable_force_move): the
+        # same text, so it still counts as installed.
+        installed = ("[force_move]\nenable_force_move : True\n\n# Plus4 Grease (--box-control): Box slot motor "
+                     "control.\n[include plus4-grease-box-control.cfg]\n\n[print_stats_manager]\n")
+        self.assertEqual(core.feature_status({"printer.cfg": installed}, feature._replace(files=())), "applied")
 
 
 class RestartTests(unittest.TestCase):
