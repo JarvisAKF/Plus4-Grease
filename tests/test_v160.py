@@ -97,7 +97,9 @@ class StockTests(unittest.TestCase):
         texts = stock_texts()
         main = [f for f in edits.FEATURES if all(e.file in FILES for e in f.edits)]
         found = {f.id: core.feature_status(texts, f) for f in main}
-        self.assertEqual({i for i, s in found.items() if s == "available"} - {"box_dry_print_start"},
+        # box_control's include goes after [force_move], which 1.6.0 has too; its module finds no Box motors
+        # there and refuses every move, and the 1.6.0 list leaves it out.
+        self.assertEqual({i for i, s in found.items() if s == "available"} - {"box_dry_print_start", "box_control"},
                          {f.id for f in V160})
         self.assertEqual(found["print_start_runout_dwell"], "skipped")
         self.assertEqual(found["box_dry"], "skipped")

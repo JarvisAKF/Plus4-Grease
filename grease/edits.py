@@ -535,13 +535,11 @@ FEATURES = (
         edits=(
             Edit(
                 file="printer.cfg",
-                # [print_stats_manager] after it is V2.1.1's (and 1.8.x's), with the Box: 1.6.0 has [force_move]
-                # but no Box, and is left alone.
+                # The same text on 1.6.0, which has no Box: the 1.6.0 list leaves this change out, and with the
+                # main list there (--any-firmware) the module finds no Box motors and refuses every move.
                 find=(
                     "[force_move]\n"
                     "enable_force_move : True\n"
-                    "\n"
-                    "[print_stats_manager]\n"
                 ),
                 replace=(
                     "[force_move]\n"
@@ -549,8 +547,6 @@ FEATURES = (
                     "\n"
                     "# Plus4 Grease (--box-control): Box slot motor control.\n"
                     "[include {}]\n"
-                    "\n"
-                    "[print_stats_manager]\n"
                 ).format(BOX_CONTROL_FILE),
             ),
         ),
