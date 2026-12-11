@@ -54,6 +54,11 @@ BOX_LOCK_FILE = "plus4-grease-box-lock.cfg"
 BOX_LOCK_CFG = _ours(BOX_LOCK_FILE)
 BOX_SETTINGS_FILE = "plus4-grease-box-dry-settings.cfg"
 BOX_SETTINGS_CFG = _ours(BOX_SETTINGS_FILE)
+BOX_CONTROL_FILE = "plus4-grease-box-control.cfg"
+BOX_CONTROL_CFG = _ours(BOX_CONTROL_FILE)
+# The Klipper module, in Klipper's extras folder (mks's; written with sudo as root's, mode 0644).
+BOX_CONTROL_MODULE = "~/klipper/klippy/extras/plus4_grease_box.py"
+BOX_CONTROL_PY = _ours("plus4_grease_box.py")
 PLA_OFF = "variable_pla_drying: False\n"
 PLA_ON = "variable_pla_drying: True\n"
 BOX_TEMPLATES = ("~/cfg_with_1", "~/cfg_with_2", "~/cfg_with_3", "~/cfg_with_4")
@@ -512,5 +517,38 @@ FEATURES = (
         option="box-dry",
         requires="box_dry",
         commands=("E_LOAD", "E_BOX", "EXTRUDER_LOAD"),
+    ),
+    Feature(
+        id="box_control",
+        title="Box slot motors: Advance, Retract and Respool in the new Fluidd (install --box-control)",
+        detail=(
+            "Adds a Klipper module ({}) and {}, which the new Fluidd's Box card uses to move one slot's motor: "
+            "Advance feeds filament towards the hub and stops when it gets there, Retract pulls it back, and "
+            "Respool winds it onto the spool for a set length or until the slot sensor is clear. Moves start "
+            "and stop smoothly, stop when Fluidd stops checking in, and are refused while a print runs or is "
+            "paused, for the slot loaded to the toolhead, and for a slot with no filament at its sensor. "
+            "QIDI's own feed on inserting filament still runs; a respool ends with the filament just clear "
+            "of the slot sensor so it doesn't start."
+        ).format(BOX_CONTROL_MODULE, BOX_CONTROL_FILE),
+        source=("BubblePRINTS' QIDI Box Control V3.8 for the Plus 5 (GPL-3.0, with its author's permission), "
+                "adapted to the Plus 4's Klipper."),
+        edits=(
+            Edit(
+                file="printer.cfg",
+                find=(
+                    "[force_move]\n"
+                    "enable_force_move : True\n"
+                ),
+                replace=(
+                    "[force_move]\n"
+                    "enable_force_move : True\n"
+                    "\n"
+                    "# Plus4 Grease (--box-control): Box slot motor control.\n"
+                    "[include {}]\n"
+                ).format(BOX_CONTROL_FILE),
+            ),
+        ),
+        files=((BOX_CONTROL_MODULE, BOX_CONTROL_PY), (BOX_CONTROL_FILE, BOX_CONTROL_CFG)),
+        option="box-control",
     ),
 )

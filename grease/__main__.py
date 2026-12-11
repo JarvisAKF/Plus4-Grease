@@ -29,6 +29,9 @@ def main(argv=None):
                           "new Fluidd's Box card, and the cool-down lock for PLA and TPU")
     run.add_argument("--box-dry-pla", action="store_true",
                      help="--box-dry, with PLA and TPU drying turned on in plus4-grease-box-dry-settings.cfg")
+    run.add_argument("--box-control", action="store_true",
+                     help="also add Box slot motor control (Advance, Retract, Respool), used by the new Fluidd's "
+                          "Box card; adds a Klipper module to ~/klipper/klippy/extras")
     run.add_argument("--any-firmware", action="store_true", help=argparse.SUPPRESS)
     sub.add_parser("uninstall", help="put QIDI's stock text back")
     sub.add_parser("status", help="show what's applied")
@@ -75,7 +78,8 @@ def main(argv=None):
             options = [name for name, chosen in (("board-fan", args.board_fan),
                                                  ("balanced-chamber", args.balanced_chamber),
                                                  ("box-dry", args.box_dry or args.box_dry_pla),
-                                                 ("box-dry-pla", args.box_dry_pla)) if chosen]
+                                                 ("box-dry-pla", args.box_dry_pla),
+                                                 ("box-control", args.box_control)) if chosen]
             return install(paths, Klipper(), report, dry_run=args.dry_run, replace_own=args.replace_own_speeds,
                            options=options, firmware=soc_version)
         result = uninstall(paths, Klipper(), report, firmware=soc_version)

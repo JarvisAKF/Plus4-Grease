@@ -39,7 +39,10 @@ class ConfigDiffTests(unittest.TestCase):
         shutil.rmtree(self.home, ignore_errors=True)
 
     def write(self, name, text):
-        with open(os.path.join(self.config, name), "w", encoding="utf-8", newline="") as handle:
+        """A config file, or a ~/ file in the home folder (the Box control module)."""
+        path = core.Paths(home=self.home).file(name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
 
     def run_diff(self):

@@ -1187,10 +1187,10 @@ index 54128c2..60230c6 100644
      if (spoolmanSupported && autoSpoolSelectionDialog) {
 diff --git a/src/components/widgets/qidiBox/QidiBoxCard.vue b/src/components/widgets/qidiBox/QidiBoxCard.vue
 new file mode 100644
-index 0000000..2fc1887
+index 0000000..d13f1c4
 --- /dev/null
 +++ b/src/components/widgets/qidiBox/QidiBoxCard.vue
-@@ -0,0 +1,669 @@
+@@ -0,0 +1,689 @@
 +<template>
 +  <collapsable-card
 +    :title="$t('app.qidi_box.title.qidi_box')"
@@ -1456,6 +1456,19 @@ index 0000000..2fc1887
 +      </div>
 +
 +      <div
++        v-if="canMove && !currentExternal"
++        class="mt-3 pa-3 rounded-lg qidi-box-card__sheet"
++      >
++        <qidi-box-motion
++          :key="`motion:${current.index}`"
++          :slot-index="current.index"
++          :slot-label="current.label"
++          :loaded-slot="loadedSlot"
++          :busy="busy"
++        />
++      </div>
++
++      <div
 +        v-if="canDry || qidiDryingBoxes.length"
 +        class="mt-3 pa-3 rounded-lg qidi-box-card__sheet"
 +      >
@@ -1508,6 +1521,7 @@ index 0000000..2fc1887
 +import QidiBoxSettingsDialog from './QidiBoxSettingsDialog.vue'
 +import QidiBoxDry from './QidiBoxDry.vue'
 +import QidiBoxFilamentDialog from './QidiBoxFilamentDialog.vue'
++import QidiBoxMotion from './QidiBoxMotion.vue'
 +
 +const [EJECT, LOAD, UNLOAD] = [0, 1, 2]
 +const COMMANDS = ['E_BOX', 'E_LOAD', 'E_UNLOAD']
@@ -1523,7 +1537,8 @@ index 0000000..2fc1887
 +    QidiBoxFlow,
 +    QidiBoxSettingsDialog,
 +    QidiBoxDry,
-+    QidiBoxFilamentDialog
++    QidiBoxFilamentDialog,
++    QidiBoxMotion
 +  }
 +})
 +export default class QidiBoxCard extends Mixins(StateMixin, QidiBoxMixin) {
@@ -1689,6 +1704,11 @@ index 0000000..2fc1887
 +  // Plus4 Grease's --box-dry config adds GREASE_BOX_DRY.
 +  get canDry (): boolean {
 +    return 'GREASE_BOX_DRY' in this.$typedGetters['printer/getAvailableCommands']
++  }
++
++  // Plus4 Grease's --box-control adds Klipper's plus4_grease_box module: Advance, Retract and Respool for a slot.
++  get canMove (): boolean {
++    return this.$typedState.printer.printer.plus4_grease_box != null
 +  }
 +
 +  // Boxes QIDI's own ENABLE_BOX_DRY (the touchscreen's drying) is running on.
@@ -2992,6 +3012,285 @@ index 0000000..2edf1ba
 +  flex: none;
 +  border-radius: 50%;
 +  box-shadow: inset 0 0 0 2px var(--qidi-box-muted);
++}
++</style>
+diff --git a/src/components/widgets/qidiBox/QidiBoxMotion.vue b/src/components/widgets/qidiBox/QidiBoxMotion.vue
+new file mode 100644
+index 0000000..0dcfec0
+--- /dev/null
++++ b/src/components/widgets/qidiBox/QidiBoxMotion.vue
+@@ -0,0 +1,273 @@
++<template>
++  <div class="qidi-box-motion">
++    <div class="d-flex align-center text-overline text--secondary">
++      <v-icon
++        x-small
++        class="mr-1"
++      >
++        $sync
++      </v-icon>
++      {{ $t('app.qidi_box.slot_motor.title', { slot: slotLabel }) }}
++    </div>
++
++    <v-btn-toggle
++      v-model="kind"
++      mandatory
++      dense
++      class="mb-2"
++    >
++      <v-btn
++        v-for="option in kinds"
++        :key="option"
++        small
++        :value="option"
++        :disabled="moving"
++      >
++        {{ $t(`app.qidi_box.slot_motor.${option}`) }}
++      </v-btn>
++    </v-btn-toggle>
++
++    <div class="qidi-box-motion__form">
++      <v-text-field
++        v-model.number="distance"
++        type="number"
++        outlined
++        dense
++        hide-details
++        persistent-placeholder
++        :disabled="moving || (kind === 'respool' && untilEnd)"
++        :label="$t('app.qidi_box.slot_motor.distance')"
++        suffix="mm"
++      />
++      <v-text-field
++        v-model.number="speed"
++        type="number"
++        outlined
++        dense
++        hide-details
++        persistent-placeholder
++        :disabled="moving"
++        :label="$t('app.qidi_box.slot_motor.speed')"
++        suffix="mm/s"
++      />
++      <app-btn
++        v-if="!moving"
++        small
++        :disabled="startDisabled"
++        @click="start"
++      >
++        <v-icon
++          small
++          left
++        >
++          $play
++        </v-icon>
++        {{ $t(`app.qidi_box.slot_motor.start_${kind}`) }}
++      </app-btn>
++      <app-btn
++        v-else
++        small
++        color="error"
++        @click="stop"
++      >
++        <v-icon
++          small
++          left
++        >
++          $stop
++        </v-icon>
++        {{ $t('app.qidi_box.slot_motor.stop') }}
++      </app-btn>
++    </div>
++
++    <v-checkbox
++      v-if="kind === 'respool'"
++      v-model="untilEnd"
++      dense
++      hide-details
++      class="mt-1"
++      :disabled="moving"
++      :label="$t('app.qidi_box.slot_motor.until_end')"
++    />
++
++    <div
++      v-if="statusText"
++      class="text-body-2 mt-2"
++    >
++      {{ statusText }}
++    </div>
++    <div
++      v-else-if="blockedText"
++      class="text-caption text--secondary mt-2"
++    >
++      {{ blockedText }}
++    </div>
++    <div
++      v-if="error"
++      class="text-caption error--text mt-1"
++    >
++      {{ error }}
++    </div>
++    <div class="text-caption text--disabled mt-1">
++      {{ $t(`app.qidi_box.slot_motor.help_${kind}`) }}
++    </div>
++  </div>
++</template>
++
++<script lang="ts">
++// Plus4 Grease: Advance, Retract and Respool for one Box slot, through Klipper's plus4_grease_box module (install
++// --box-control, grease/plus4_grease_box.py). After BubblePRINTS' QIDI Box Control for the Plus 5 (GPL-3.0). The page
++// renews the move's lease every second; Klipper stops the move 4 s after the last renewal, so closing the page stops it.
++import { Component, Mixins, Prop, Watch } from 'vue-property-decorator'
++import StateMixin from '@/mixins/state'
++import {
++  QIDI_BOX_MOTION_DEFAULTS,
++  QIDI_BOX_MOTION_KEEPALIVE_MS,
++  qidiBoxMotionBlocked,
++  qidiBoxMotionRequest,
++  qidiBoxMotionStatus,
++  qidiBoxMotionText,
++  type QidiBoxMotionKind,
++  type QidiBoxMotionStatus
++} from '@/util/qidi-box-motion'
++
++@Component({})
++export default class QidiBoxMotion extends Mixins(StateMixin) {
++  @Prop({ type: Number, required: true })
++  readonly slotIndex!: number
++
++  @Prop({ type: String, required: true })
++  readonly slotLabel!: string
++
++  @Prop({ type: Number, default: null })
++  readonly loadedSlot!: number | null
++
++  @Prop({ type: Boolean, default: false })
++  readonly busy!: boolean
++
++  readonly kinds: QidiBoxMotionKind[] = ['advance', 'retract', 'respool']
++
++  kind: QidiBoxMotionKind = 'retract'
++  distance = QIDI_BOX_MOTION_DEFAULTS.retract.distance
++  speed = QIDI_BOX_MOTION_DEFAULTS.retract.speed
++  untilEnd = true
++  error = ''
++  session = 0
++  timer: number | null = null
++
++  get status (): QidiBoxMotionStatus | null {
++    return qidiBoxMotionStatus(this.$typedState.printer.printer.plus4_grease_box)
++  }
++
++  get moving (): boolean {
++    return !!this.status && (this.status.active || this.status.pending)
++  }
++
++  get printing (): boolean {
++    return ['printing', 'paused'].includes(this.$typedState.printer.printer.print_stats?.state ?? '')
++  }
++
++  get blocked (): string | null {
++    if (!this.status) return 'not_ready'
++
++    return qidiBoxMotionBlocked(this.status, this.slotIndex, this.kind, {
++      ready: this.klippyReady,
++      printing: this.printing,
++      boxBusy: this.busy,
++      loadedSlot: this.loadedSlot
++    })
++  }
++
++  get startDisabled (): boolean {
++    return this.blocked != null
++  }
++
++  get blockedText (): string {
++    return this.blocked && this.blocked !== 'moving'
++      ? this.$t(`app.qidi_box.slot_motor.blocked.${this.blocked}`, { slot: this.slotLabel }).toString()
++      : ''
++  }
++
++  get statusText (): string {
++    const text = this.status ? qidiBoxMotionText(this.status, this.slotIndex) : null
++
++    return text ? this.$t(`app.qidi_box.slot_motor.status.${text.key}`, text.values).toString() : ''
++  }
++
++  @Watch('kind')
++  onKindChanged (kind: QidiBoxMotionKind) {
++    this.distance = QIDI_BOX_MOTION_DEFAULTS[kind].distance
++    this.speed = QIDI_BOX_MOTION_DEFAULTS[kind].speed
++    this.error = ''
++  }
++
++  @Watch('moving')
++  onMovingChanged (moving: boolean) {
++    if (!moving) this.endSession()
++  }
++
++  beforeDestroy () {
++    this.endSession()
++  }
++
++  async start () {
++    if (!this.status || this.startDisabled) return
++
++    const request = qidiBoxMotionRequest(this.status, this.slotIndex, this.kind, this.distance, this.speed, this.untilEnd)
++
++    if (typeof request === 'string') {
++      this.error = this.$t(`app.qidi_box.slot_motor.invalid.${request}`, { max: this.status.maxSpeed, limit: this.status.moveLimit }).toString()
++      return
++    }
++
++    this.error = ''
++
++    try {
++      const { session } = await this.$socket.emit('printer.plus4_grease_box.start', { params: request })
++
++      this.session = session
++      this.timer = window.setInterval(this.keepalive, QIDI_BOX_MOTION_KEEPALIVE_MS)
++    } catch (e) {
++      this.error = e instanceof Error ? e.message : String(e)
++    }
++  }
++
++  async keepalive () {
++    if (!this.session) return
++
++    try {
++      const { accepted } = await this.$socket.emit('printer.plus4_grease_box.keepalive', {
++        params: { session: this.session },
++        suppressError: true
++      })
++
++      if (!accepted) this.endSession()
++    } catch {
++      // A missed keepalive is fine: Klipper stops the move once they stay missing.
++    }
++  }
++
++  async stop () {
++    try {
++      await this.$socket.emit('printer.plus4_grease_box.stop', { params: undefined })
++    } catch (e) {
++      this.error = e instanceof Error ? e.message : String(e)
++    }
++  }
++
++  endSession () {
++    if (this.timer != null) window.clearInterval(this.timer)
++    this.timer = null
++    this.session = 0
++  }
++}
++</script>
++
++<style lang="scss" scoped>
++.qidi-box-motion__form {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(90px, 1fr)) auto;
++  gap: 8px;
++  align-items: center;
 +}
 +</style>
 diff --git a/src/components/widgets/qidiBox/QidiBoxNozzle.vue b/src/components/widgets/qidiBox/QidiBoxNozzle.vue
@@ -4613,7 +4912,7 @@ index ed39791..c6756db 100644
  
  export const SupportedLocales = Object.freeze([
 diff --git a/src/locales/en.yaml b/src/locales/en.yaml
-index 217e550..f137371 100644
+index 217e550..c1f0320 100644
 --- a/src/locales/en.yaml
 +++ b/src/locales/en.yaml
 @@ -896,6 +896,9 @@ app:
@@ -4640,7 +4939,7 @@ index 217e550..f137371 100644
        theme_disclaimer: >-
          These themes feature brand names and logos that are the intellectual property
          of their respective owners.<br>
-@@ -1456,6 +1466,292 @@ app:
+@@ -1456,6 +1466,332 @@ app:
        show_logos: Show Logos
        show_climate: Show Climate Info
        show_unavailable_spool_color: Show Unavailable Spools
@@ -4864,6 +5163,46 @@ index 217e550..f137371 100644
 +      title: Drying
 +      title_box: Drying, Box {box}
 +      until_stopped: until stopped
++    slot_motor:
++      title: "Slot motor, {slot}"
++      advance: Advance
++      retract: Retract
++      respool: Respool
++      distance: Distance
++      speed: Speed
++      until_end: Until the filament end
++      start_advance: Advance
++      start_retract: Retract
++      start_respool: Respool
++      stop: Stop
++      help_advance: "Feeds the filament towards the hub and stops when it gets there."
++      help_retract: "Pulls the filament back towards the spool; stops early once the slot sensor is clear."
++      help_respool: "Winds the filament onto the spool and stops once the slot sensor is clear. To thread a spool for respooling, hold the slot sensor open (a spare piece of filament from the top), feed the filament to the drive gears and turn them by hand until it reaches the sensor, so the Box doesn't pull it in."
++      blocked:
++        not_ready: Klipper isn't ready.
++        printing: Not while a print is running or paused.
++        box_busy: The Box is busy.
++        loaded: "{slot} is loaded to the toolhead: unload it first."
++        no_slot: This slot has no motor here.
++        no_filament: "No filament at {slot}'s sensor."
++        path_busy: Filament is already at the hub or in the toolhead path.
++      invalid:
++        speed: "Speed must be above 0 and at most {max} mm/s."
++        distance: "Distance must be above 0 and at most {limit} mm (respool: 200000 mm)."
++      status:
++        running_advance: "Advancing: {moved} mm at {speed} mm/s"
++        running_retract: "Retracting: {moved} mm at {speed} mm/s"
++        running_respool: "Respooling: {moved} mm at {speed} mm/s"
++        stopping: "Stopping: {moved} mm"
++        done_done: "Done: {moved} mm. {message}"
++        done_hub: "Stopped at the hub after {moved} mm."
++        done_filament_end: "Stopped with the slot sensor clear after {moved} mm."
++        done_stopped: "Stopped after {moved} mm. {message}"
++        done_refused: "Not started: {message}"
++        done_fault: "Klipper stopped the move with a fault: see klippy.log."
++        done_starting: "Starting..."
++        done_running: "Running..."
++        done_stopping: "Stopping..."
 +    step:
 +      bite: Gripping the external spool's filament
 +      cut: Cutting filament
@@ -5768,6 +6107,38 @@ index 8b4293a..942925c 100644
  }
  
  type RootStateType<TModules> = {
+diff --git a/src/typings/moonraker.klippy_apis.d.ts b/src/typings/moonraker.klippy_apis.d.ts
+index 23ca501..5ae8fb8 100644
+--- a/src/typings/moonraker.klippy_apis.d.ts
++++ b/src/typings/moonraker.klippy_apis.d.ts
+@@ -96,6 +96,27 @@ declare namespace Moonraker {
+     'printer.emergency_stop': {
+       params: undefined,
+       result: OkResponse
++    },
++    // Plus4 Grease (--box-control): Klipper's plus4_grease_box endpoints, which Moonraker passes on as printer.*.
++    'printer.plus4_grease_box.start': {
++      params: {
++        kind: string,
++        slot: number,
++        speed: number,
++        distance: number,
++        full: number
++      },
++      result: { session: number }
++    },
++    'printer.plus4_grease_box.keepalive': {
++      params: {
++        session: number
++      },
++      result: { accepted: boolean }
++    },
++    'printer.plus4_grease_box.stop': {
++      params: undefined,
++      result: { active: boolean }
+     }
+   }
+ 
 diff --git a/src/util/__tests__/filament-width.spec.ts b/src/util/__tests__/filament-width.spec.ts
 new file mode 100644
 index 0000000..dfaf65f
@@ -6222,6 +6593,132 @@ index 0000000..87ee604
 +    [null, true, false]
 +  ])('%s on dark=%s is %s', (color, dark, expected) => {
 +    expect(qidiColorNearBackground(color, dark)).toBe(expected)
++  })
++})
+diff --git a/src/util/__tests__/qidi-box-motion.spec.ts b/src/util/__tests__/qidi-box-motion.spec.ts
+new file mode 100644
+index 0000000..98dae27
+--- /dev/null
++++ b/src/util/__tests__/qidi-box-motion.spec.ts
+@@ -0,0 +1,120 @@
++import { describe, expect, it } from 'vitest'
++import {
++  qidiBoxMotionBlocked,
++  qidiBoxMotionRequest,
++  qidiBoxMotionStatus,
++  qidiBoxMotionText,
++  type QidiBoxMotionContext
++} from '../qidi-box-motion'
++
++// Plus4 Grease: Box slot motor control, as Klipper's plus4_grease_box module reports it.
++const raw = {
++  active: false,
++  pending: false,
++  session: 3,
++  kind: '',
++  slot: -1,
++  outcome: 'idle',
++  message: '',
++  moved: 0,
++  velocity: 0,
++  stop_requested: false,
++  slots: 4,
++  slot_filament: [true, false, true, null],
++  hub: false,
++  head: false,
++  max_speed: 250,
++  move_limit: 1000
++}
++const idle: QidiBoxMotionContext = { ready: true, printing: false, boxBusy: false, loadedSlot: null }
++
++describe('Plus 4 Box motion status', () => {
++  it('is missing without the module', () => {
++    expect(qidiBoxMotionStatus(undefined)).toBeNull()
++  })
++
++  it('reads the module status', () => {
++    expect(qidiBoxMotionStatus(raw)).toMatchObject({
++      session: 3, slotFilament: [true, false, true, null], hub: false, head: false, maxSpeed: 250, moveLimit: 1000
++    })
++  })
++
++  it('keeps unknown sensors unknown', () => {
++    expect(qidiBoxMotionStatus({ ...raw, hub: null, slot_filament: [0, 'x'] })).toMatchObject({
++      hub: null, slotFilament: [null, null]
++    })
++  })
++})
++
++describe('Plus 4 Box motion checks', () => {
++  const status = qidiBoxMotionStatus(raw)!
++
++  it('lets a slot with filament move while the printer is idle', () => {
++    expect(qidiBoxMotionBlocked(status, 0, 'advance', idle)).toBeNull()
++    expect(qidiBoxMotionBlocked(status, 2, 'respool', idle)).toBeNull()
++  })
++
++  it('refuses while printing, while the Box is busy, and while another move runs', () => {
++    expect(qidiBoxMotionBlocked(status, 0, 'retract', { ...idle, printing: true })).toBe('printing')
++    expect(qidiBoxMotionBlocked(status, 0, 'retract', { ...idle, boxBusy: true })).toBe('box_busy')
++    expect(qidiBoxMotionBlocked({ ...status, active: true }, 2, 'retract', idle)).toBe('moving')
++    expect(qidiBoxMotionBlocked(status, 0, 'retract', { ...idle, ready: false })).toBe('not_ready')
++  })
++
++  it('refuses the loaded slot and an empty or unknown slot', () => {
++    expect(qidiBoxMotionBlocked(status, 0, 'respool', { ...idle, loadedSlot: 0 })).toBe('loaded')
++    expect(qidiBoxMotionBlocked(status, 1, 'retract', idle)).toBe('no_filament')
++    expect(qidiBoxMotionBlocked(status, 3, 'retract', idle)).toBe('no_filament')
++    expect(qidiBoxMotionBlocked(status, 16, 'retract', idle)).toBe('no_slot')
++  })
++
++  it('advances only with the hub and toolhead path clear', () => {
++    expect(qidiBoxMotionBlocked({ ...status, hub: true }, 0, 'advance', idle)).toBe('path_busy')
++    expect(qidiBoxMotionBlocked({ ...status, head: null }, 0, 'advance', idle)).toBe('path_busy')
++    expect(qidiBoxMotionBlocked({ ...status, hub: true }, 0, 'retract', idle)).toBeNull()
++  })
++})
++
++describe('Plus 4 Box motion requests', () => {
++  const status = qidiBoxMotionStatus(raw)!
++
++  it('sends the distance and speed', () => {
++    expect(qidiBoxMotionRequest(status, 2, 'advance', 50, 20, true)).toEqual({
++      kind: 'advance', slot: 2, distance: 50, speed: 20, full: 0
++    })
++  })
++
++  it('respools to the filament end without a distance', () => {
++    expect(qidiBoxMotionRequest(status, 0, 'respool', NaN, 100, true)).toEqual({
++      kind: 'respool', slot: 0, distance: 0, speed: 100, full: 1
++    })
++    expect(qidiBoxMotionRequest(status, 0, 'respool', 5000, 100, false)).toMatchObject({ distance: 5000, full: 0 })
++  })
++
++  it('refuses distances and speeds outside the module limits', () => {
++    expect(qidiBoxMotionRequest(status, 0, 'advance', 1001, 20, false)).toBe('distance')
++    expect(qidiBoxMotionRequest(status, 0, 'retract', 0, 20, false)).toBe('distance')
++    expect(qidiBoxMotionRequest(status, 0, 'advance', 10, 300, false)).toBe('speed')
++    expect(qidiBoxMotionRequest(status, 0, 'advance', 10, 0, false)).toBe('speed')
++  })
++})
++
++describe('Plus 4 Box motion text', () => {
++  it('says nothing about another slot or before a move', () => {
++    expect(qidiBoxMotionText(qidiBoxMotionStatus(raw)!, 0)).toBeNull()
++    expect(qidiBoxMotionText(qidiBoxMotionStatus({ ...raw, kind: 'respool', slot: 1, outcome: 'done' })!, 0))
++      .toBeNull()
++  })
++
++  it('follows a move and its outcome', () => {
++    expect(qidiBoxMotionText(qidiBoxMotionStatus({
++      ...raw, active: true, kind: 'respool', slot: 0, outcome: 'running', moved: 230.4, velocity: 99.6
++    })!, 0)).toEqual({ key: 'running_respool', values: { moved: 230, speed: 100, message: '' } })
++    expect(qidiBoxMotionText(qidiBoxMotionStatus({
++      ...raw, active: true, kind: 'respool', slot: 0, outcome: 'stopping'
++    })!, 0)?.key).toBe('stopping')
++    expect(qidiBoxMotionText(qidiBoxMotionStatus({
++      ...raw, kind: 'respool', slot: 0, outcome: 'filament_end', moved: 410, message: 'Slot sensor clear after 410 mm'
++    })!, 0)).toEqual({ key: 'done_filament_end', values: { moved: 410, speed: 0, message: 'Slot sensor clear after 410 mm' } })
 +  })
 +})
 diff --git a/src/util/__tests__/qidi-box-plus4-boxes.spec.ts b/src/util/__tests__/qidi-box-plus4-boxes.spec.ts
@@ -7791,6 +8288,149 @@ index 0000000..a2cb40a
 +  }
 +
 +  return d
++}
+diff --git a/src/util/qidi-box-motion.ts b/src/util/qidi-box-motion.ts
+new file mode 100644
+index 0000000..d3d370c
+--- /dev/null
++++ b/src/util/qidi-box-motion.ts
+@@ -0,0 +1,137 @@
++// Plus4 Grease: Box slot motor control (install --box-control). Klipper's plus4_grease_box module moves one slot's
++// motor; this reads its status and works out what the card offers. The module checks everything again before it
++// moves, so this only keeps the buttons honest.
++
++export type QidiBoxMotionKind = 'advance' | 'retract' | 'respool'
++
++export interface QidiBoxMotionStatus {
++  active: boolean;
++  pending: boolean;
++  session: number;
++  kind: string;
++  slot: number;
++  outcome: string;
++  message: string;
++  moved: number;
++  velocity: number;
++  slotFilament: (boolean | null)[];
++  hub: boolean | null;
++  head: boolean | null;
++  maxSpeed: number;
++  moveLimit: number;
++}
++
++export interface QidiBoxMotionRequest {
++  kind: QidiBoxMotionKind;
++  slot: number;
++  speed: number;
++  distance: number;
++  full: number;
++}
++
++// Plus 5 values from BubblePRINTS' Box Control, kept low until the Plus 4 has been run faster.
++export const QIDI_BOX_MOTION_DEFAULTS: Record<QidiBoxMotionKind, { distance: number, speed: number }> = {
++  advance: { distance: 50, speed: 20 },
++  retract: { distance: 50, speed: 20 },
++  respool: { distance: 1000, speed: 100 }
++}
++
++// Klipper's module stops a move 4 s after the last keepalive.
++export const QIDI_BOX_MOTION_KEEPALIVE_MS = 1000
++
++const bool = (value: unknown): boolean | null => (value === true || value === false ? value : null)
++
++const number = (value: unknown, fallback: number): number => {
++  const n = Number(value)
++
++  return Number.isFinite(n) ? n : fallback
++}
++
++export const qidiBoxMotionStatus = (raw: Record<string, any> | undefined | null): QidiBoxMotionStatus | null => {
++  if (raw == null) return null
++
++  return {
++    active: raw.active === true,
++    pending: raw.pending === true,
++    session: number(raw.session, 0),
++    kind: String(raw.kind ?? ''),
++    slot: number(raw.slot, -1),
++    outcome: String(raw.outcome ?? 'idle'),
++    message: String(raw.message ?? ''),
++    moved: number(raw.moved, 0),
++    velocity: number(raw.velocity, 0),
++    slotFilament: Array.isArray(raw.slot_filament) ? raw.slot_filament.map(bool) : [],
++    hub: bool(raw.hub),
++    head: bool(raw.head),
++    maxSpeed: number(raw.max_speed, 250),
++    moveLimit: number(raw.move_limit, 1000)
++  }
++}
++
++export interface QidiBoxMotionContext {
++  ready: boolean;
++  printing: boolean;
++  boxBusy: boolean;
++  loadedSlot: number | null;
++}
++
++// Why the slot can't be moved now, as a key of app.qidi_box.motion.blocked; null when it can.
++export const qidiBoxMotionBlocked = (
++  status: QidiBoxMotionStatus,
++  slot: number,
++  kind: QidiBoxMotionKind,
++  context: QidiBoxMotionContext
++): string | null => {
++  if (!context.ready) return 'not_ready'
++  if (context.printing) return 'printing'
++  if (context.boxBusy) return 'box_busy'
++  if (status.active || status.pending) return 'moving'
++  if (slot === context.loadedSlot) return 'loaded'
++  if (slot < 0 || slot >= status.slotFilament.length) return 'no_slot'
++  if (status.slotFilament[slot] !== true) return 'no_filament'
++  if (kind === 'advance' && (status.hub !== false || status.head !== false)) return 'path_busy'
++
++  return null
++}
++
++// What to send to plus4_grease_box/start, or a key of app.qidi_box.motion.invalid.
++export const qidiBoxMotionRequest = (
++  status: QidiBoxMotionStatus,
++  slot: number,
++  kind: QidiBoxMotionKind,
++  distance: number,
++  speed: number,
++  untilEnd: boolean
++): QidiBoxMotionRequest | string => {
++  if (!Number.isFinite(speed) || speed <= 0 || speed > status.maxSpeed) return 'speed'
++
++  const full = kind === 'respool' && untilEnd
++
++  if (!full) {
++    const limit = kind === 'respool' ? 200000 : status.moveLimit
++
++    if (!Number.isFinite(distance) || distance <= 0 || distance > limit) return 'distance'
++  }
++
++  return { kind, slot, speed, distance: full ? 0 : distance, full: full ? 1 : 0 }
++}
++
++// The status line's key and values under app.qidi_box.motion.status, for this slot; null when there's nothing to say.
++export const qidiBoxMotionText = (
++  status: QidiBoxMotionStatus,
++  slot: number
++): { key: string, values: Record<string, string | number> } | null => {
++  if (status.slot !== slot || status.kind === '') return null
++
++  const values = {
++    moved: Math.round(status.moved),
++    speed: Math.round(status.velocity),
++    message: status.message
++  }
++
++  if (status.active || status.pending) {
++    return { key: status.outcome === 'stopping' ? 'stopping' : `running_${status.kind}`, values }
++  }
++
++  return status.outcome === 'idle' ? null : { key: `done_${status.outcome}`, values }
 +}
 diff --git a/src/util/qidi-box-task.ts b/src/util/qidi-box-task.ts
 new file mode 100644

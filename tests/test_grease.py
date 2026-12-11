@@ -406,6 +406,23 @@ class OptInTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.fan_file()))
         self.assertEqual(self.printer.text("printer.cfg"), stock_text("printer.cfg"))
 
+    def test_box_control_in_and_out(self):
+        module = self.printer.paths.file("~/klipper/klippy/extras/plus4_grease_box.py")
+        core.install(self.printer.paths, FakeKlipper(), self.printer.report)
+        self.assertFalse(os.path.exists(module))  # off unless asked
+        core.install(self.printer.paths, FakeKlipper(), self.printer.report, options=["box-control"])
+        text = self.printer.text("printer.cfg")
+        self.assertIn("[force_move]\nenable_force_move : True\n\n# Plus4 Grease (--box-control): Box slot motor "
+                      "control.\n[include plus4-grease-box-control.cfg]\n", text)
+        with open(module) as handle:
+            self.assertIn("class BoxControl", handle.read())
+        self.assertIn("[plus4_grease_box]\n", self.printer.text("plus4-grease-box-control.cfg"))
+        self.assertIn("box_control", core.load_state(self.printer.paths)["applied"])
+        core.uninstall(self.printer.paths, FakeKlipper(), self.printer.report)
+        self.assertFalse(os.path.exists(module))
+        self.assertFalse(os.path.exists(self.printer.paths.config_file("plus4-grease-box-control.cfg")))
+        self.assertEqual(self.printer.text("printer.cfg"), stock_text("printer.cfg"))
+
     def test_balanced_chamber_in_and_out(self):
         core.install(self.printer.paths, FakeKlipper(), self.printer.report, options=["balanced-chamber"])
         text = self.printer.text("printer.cfg")

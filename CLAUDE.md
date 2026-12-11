@@ -114,7 +114,8 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   Reference: BubblePRINTS' "QIDI Box Control V3.8" for the Plus 5 (handed over 2026-12-10). **2026-12-10: the author
   agreed in writing that its Box control code can go into Plus4 Grease under GPL-3.0, credited to BubblePRINTS**
   (his name for his CAD, 3D printing and software work; not BubbleTOOLS), respecting any third-party licences in it.
-  When any of it lands: credit BubblePRINTS in `NOTICE.md`, and check the parts it took from others (e.g. Valve Oil,
+  0.16.0 landed it as `install --box-control` (`grease/plus4_grease_box.py`, Fluidd build 18), credited in `NOTICE.md`;
+  not yet run on a printer. When more of it lands: credit BubblePRINTS in `NOTICE.md`, and check the parts it took from others (e.g. Valve Oil,
   QIDI) keep their own licences and credits. Manual moves are 50 mm
   `FORCE_MOVE` chunks (stepper `slotN` on the Plus 5); a Klipper module streams continuous respooling with a 4 s
   keepalive lease and 100 ms end-of-filament detection; modes block printing and QIDI's automatic loading
