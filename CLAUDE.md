@@ -99,8 +99,9 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   **Supervised 5 mm test done (2026-12-10, slot 3):** positive = feed into the Box towards the hub, negative = back out,
   the spool turns with it (geared), no errors. **Open blocker:** with `auto_read_rfid`, `auto_init_detect` and
   `auto_reload_detect` all 0 the Box still runs its insertion routine (feed to hub, back off, twice) when filament is
-  pushed in, so those switches don't stop it; most likely `box_stepper.so`'s slot-sensor callback. Find what disables
-  it (candidates: `DISABLE_ALL_SENSOR`, the slot's `runout_button`) before any respool test. V2.1.1 still has
+  pushed in, and `enable_box` 0 doesn't stop it either; `DISABLE_ALL_SENSOR` only touches print sensors. Most likely
+  `box_stepper.so`'s slot-sensor callback, unconditional; the respool mode may have to work around it (stop with the
+  filament just clear of the slot sensor, as BubbleTOOLS does) rather than switch it off. V2.1.1 still has
   `RUN_STEPPER`, `SLOT_PROMPT_MOVE`, `SLOT_UNLOAD` and the `slot/extruder_(un)load_length_N` names.
   The patch already carries Valve Oil's unused jog strings (`jog_in`, `jog_out`).
   Also wanted: an adjustable fast-feed length and speed for loading (for different tube lengths). QIDI's 1.7.1
