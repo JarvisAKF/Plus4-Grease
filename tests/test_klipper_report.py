@@ -299,6 +299,16 @@ Transition to shutdown state: MCU 'mcu' shutdown: Timer too close"""
         self.assertIn("its USB connection dropped", out)
         self.assertIn("Nov 21 ", out)
 
+    def test_usb_board_whose_serial_port_closed(self):
+        log = Log()
+        log.lines.append("MCU 'beacon' config: MCU=beacon CLOCK_FREQ=48000000")
+        out = log.stats(20).add("Finished SD card print\nb'Got EOF when reading from device'\n"
+                                "Timeout with MCU 'beacon' (eventtime=1030.8)\n"
+                                "Transition to shutdown state: Lost communication with MCU 'beacon'").run()
+        self.assertIn("Klipper's serial port to board 'beacon' closed under it ('Got EOF when reading from "
+                      "device'): Linux removed the device, so the board left USB", out)
+        self.assertNotIn("most likely its USB connection dropped", out)
+
     def box_log(self):
         log = Log()
         log.lines.append("MCU 'mcu_box1' config: MCU=stm32f401xc CLOCK_FREQ=84000000")
@@ -493,6 +503,35 @@ Transition to shutdown state: MCU 'mcu' shutdown: Timer too close"""
         out = Log().stats(20, buffer=0.05, mem=30000).add(
             "Transition to shutdown state: MCU 'U_1' shutdown: Timer too close").run()
         self.assertIn("only 29 MB of memory was free", out)
+
+    def test_klippers_own_rollover_order_keeps_the_start_time(self):
+        # Klipper writes the rollover info (config, boards) first and the 'Log rollover at' line last.
+        first = Log().stats(10)
+        second = Log()
+        second.lines = HEADER.splitlines()[2:] + [
+            "=============== Log rollover at Sun Nov 22 00:00:00 2026 ==============="]
+        second.t, second.cpu, second.print_time = first.t, first.cpu, first.print_time
+        second.u1_bytes, second.u1_resent = first.u1_bytes, first.u1_resent
+        second.stats(10).add("b'Got EOF when reading from device'\n"
+                             "Transition to shutdown state: Lost communication with MCU 'mcu'")
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, "klippy.log")
+            first.write(path + ".2026-11-21")
+            second.write(path)
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                klipper_report.main([path, "--all"])
+            out = buffer.getvalue()
+        finally:
+            for name in os.listdir(folder):
+                os.unlink(os.path.join(folder, name))
+            os.rmdir(folder)
+        self.assertIn("Klipper started 1 time in these logs", out)
+        self.assertNotIn("before the log begins", out)
+        self.assertNotIn("  t=", out)
+        self.assertIn("Klipper's serial port to board 'mcu' closed under it", out)
+        self.assertIn("or its serial adapter went away", out)
 
     def test_a_new_days_file_continues_the_session(self):
         log = Log().stats(5).add("=============== Log rollover at Sun Nov 22 00:00:00 2026 ===============")

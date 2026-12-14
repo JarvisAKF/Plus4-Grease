@@ -42,6 +42,7 @@ MCU_KEYS = {"mcu_awake", "mcu_task_avg", "mcu_task_stddev", "bytes_write", "byte
 GLOBAL_KEYS = {"print_time", "buffer_time", "print_stall", "sysload", "cputime", "memavail", "sd_pos",
                "gcodein"}
 
+EOF_LINE = "Got EOF when reading from device"
 START = re.compile(r"Start printer at (.*) \(([\d.]+) ([\d.]+)\)")
 STATS = re.compile(r"Stats ([\d.]+): (.*)")
 SHUTDOWN = re.compile(r"Transition to shutdown state: (.*)")
@@ -162,6 +163,7 @@ class Scan(object):
         self.tail = collections.deque(maxlen=600)
         self.last_print = None
         self.rollover = False
+        self.file_head = False
         self.place = (0, 0)
         self.recent = collections.deque(maxlen=200)   # non-Stats lines since the last start
         self.receives = []   # the receive queue Klipper dumped for a board shutting down: (received, sent, message)
@@ -184,6 +186,9 @@ class Scan(object):
     def read(self, index, handle):
         offset = 0
         config_lines = None
+        # Klipper starts each new day's file with its rollover info (the config, the boards) and then the
+        # 'Log rollover at' line, all before the next Stats line: a config there continues the session.
+        self.file_head = index > 0
         for raw in iter(handle.readline, b""):
             offset += len(raw)
             self.place = (index, offset)
@@ -196,6 +201,7 @@ class Scan(object):
                     config_lines.append(raw.decode("utf-8", "replace").rstrip("\n"))
                 continue
             if raw.startswith(b"Stats "):
+                self.file_head = False
                 self.window.append(raw)
                 self.tail.append(raw)
                 current.stat_count += 1
@@ -203,6 +209,7 @@ class Scan(object):
                 continue
             line = raw.decode("utf-8", "replace").rstrip("\n")
             if line.startswith("Start printer at"):
+                self.file_head = False
                 match = START.match(line)
                 if match:
                     fresh = Session(match.group(1), float(match.group(2)), float(match.group(3)))
@@ -258,14 +265,16 @@ class Scan(object):
                 entries = [e for e in (parse_entry(r) for r in self.window) if e]
                 if entries:
                     entries = [e for e in entries if entries[-1][0] - e[0] <= LOOKBACK]
-                current.events.append(("shutdown", text, current.last_t, entries, self.receives))
+                # Klipper logs this when a board's serial port closes under it: Linux removed the device.
+                eof = any(EOF_LINE in l for l in list(self.recent)[-8:])
+                current.events.append(("shutdown", text, current.last_t, entries, self.receives, eof))
                 self.receives = []
                 if self.last_print and self.last_print["session"] is current:
                     self._close_print("Klipper shut down: " + text)
 
     def _config(self, config):
         current = self.sessions[-1]
-        if self.rollover and current.config:
+        if (self.rollover or self.file_head) and current.config:
             self.rollover = False
             return
         self.rollover = False
@@ -642,9 +651,9 @@ def late_resend(receives):
     return shutdown[-1][0] - replies[first][0]
 
 
-def explain(message, before, session, usb=(False, [], []), receives=()):
-    """Plain findings for one shutdown, from the Stats lines just before it, the board's last replies and the
-    USB events around it."""
+def explain(message, before, session, usb=(False, [], []), receives=(), eof=False):
+    """Plain findings for one shutdown, from the Stats lines just before it, the board's last replies, the
+    USB events around it, and whether Klipper saw the board's serial port close (eof)."""
     s = summarize(before, session)
     covered, near = usb[0], usb[1]
     named = NAMED_MCU.search(message)
@@ -707,6 +716,11 @@ def explain(message, before, session, usb=(False, [], []), receives=()):
             findings.insert(0, "Linux saw a USB disconnect just before: " + "; ".join(
                 usb_text(e, dt) for e, dt in removed) + ". The board was switched off, unplugged, lost power, "
                 "or reset; Klipper then lost it." + "".join(" " + outage_text(*o) + "." for o in back))
+        elif "Lost communication" in message and eof:
+            findings.insert(0, "Klipper's serial port to board '{}' closed under it ('{}'): Linux removed the "
+                            "device, so the board {}.".format(board, EOF_LINE, "left USB: it was reset, lost "
+                            "power, or its USB cable or plug lost contact" if usb_board else
+                            "or its serial adapter went away"))
         elif "Lost communication" in message and usb_board and covered and not (host_busy or link_trouble):
             findings.append("Board '{}' stopped answering, but Linux saw no USB device disconnect around it, "
                             "so it stayed connected to the mainboard: the board itself stopped responding (a firmware "
@@ -867,7 +881,7 @@ def main(argv=None):
                + ("" if args.all else " (--all reads the older days too.)"))
         return 0
     report("Shutdowns ({}, the last 5 shown):".format(len(shutdowns)))
-    for session, (_, text, when, before, receives) in shutdowns[-5:]:
+    for session, (_, text, when, before, receives, eof) in shutdowns[-5:]:
         report("")
         report("  {}: {}".format(session.wall(when) if when is not None else "at startup",
                                  redact(text.splitlines()[0])))
@@ -880,7 +894,7 @@ def main(argv=None):
                 "{:.0f} min".format(down / 60) if down < 5400 else "{:.1f} h".format(down / 3600),
                 time.strftime("%b %d %H:%M:%S %Z", time.localtime(later[0].epoch))))
         usb = usb_around(usb_events, session, when)
-        for finding in explain(text, before, session, usb, receives):
+        for finding in explain(text, before, session, usb, receives, eof):
             report("    - " + finding)
         others = [(e, dt) for e, dt in usb[1] if not (e.action == "remove" and "Lost communication" in text)]
         for event, offset in others:
