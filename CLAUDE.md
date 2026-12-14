@@ -76,9 +76,11 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   new cable, a 247 min print (2026-12-13) finished with 0 resent / 0 bad on every board.
 - **"Lost communication with MCU 'beacon'" at the end of prints** (owner's printer, from 2026-12-09), a few seconds
   after `PRINT_END` parks and switches fans, heaters and motors off. Dec 9: Linux saw the Beacon leave USB for 0.7 s.
-  Dec 13 (after the 247 min print): no link errors before it; the report couldn't date it (the log's start header was
-  rotated out) so it couldn't check the USB log. Being checked: whether the Beacon left USB that time, and which
-  `PRINT_END` step does it (`M106 S0` on the new front 5015 fan, heaters off, `M84`), one at a time.
+  Dec 13 (after the 247 min print): `Finished SD card print`, then `b'Got EOF when reading from device'` and the
+  loss, so the Beacon's USB serial port closed: it left USB that time too. Being checked: which end-of-print step
+  does it (`M106 S0` on the new front 5015 fan, heaters off, `M84`), by running `PRINT_END` with the printer idle
+  and hot, then one step at a time. The USB log's boot lines carry the clock from before the time sync (a boot at
+  23:57 logged as 03:17), so its times around a boot can't be trusted.
 - **A `FIRMWARE_RESTART` can leave Klipper without the Box:** after the 11-28 restart `box.cfg` was QIDI's no-Box
   template with the Box on USB. Power-cycle instead; `klipper_report.py` should say so (it calls these resets
   "a power flicker or a reset").
