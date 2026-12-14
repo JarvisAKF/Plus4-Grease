@@ -71,10 +71,14 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   lock's wrappers around QIDI's `E_LOAD`, `E_BOX` and `EXTRUDER_LOAD` (`rename_existing`); the other is a stale
   tool-to-slot mapping (`value_tN`, not set by prints started from qbdisplay before 0.6.3 or this Fluidd before build 16). Test plan in
   `docs/testing.md`. The README says to hold off.
-- **"Timer too close" on `mcu`** (the toolhead board), most of 9 shutdowns in 5 days (4 of the 5 shown), also with Plus4 Grease uninstalled. `mcu`
-  alone resends and gets bad bytes (4208 / 30 in one print), so the toolhead cable and its connectors are the lead
-  (`docs/plus4-notes.md`). Reseated and bearings lubricated 2026-11-29: a 7 h print then finished but `mcu` still
-  resent 3257 bytes / 110 bad. Next: a new toolhead cable, then a print's report should show 0 resent on `mcu`.
+- **"Timer too close" on `mcu`: fixed by a new toolhead cable.** It was most of 9 shutdowns in 5 days, also with
+  Plus4 Grease uninstalled, with `mcu` alone resending (4208 / 30 bad in one print; `docs/plus4-notes.md`). With the
+  new cable, a 247 min print (2026-12-13) finished with 0 resent / 0 bad on every board.
+- **"Lost communication with MCU 'beacon'" at the end of prints** (owner's printer, from 2026-12-09), a few seconds
+  after `PRINT_END` parks and switches fans, heaters and motors off. Dec 9: Linux saw the Beacon leave USB for 0.7 s.
+  Dec 13 (after the 247 min print): no link errors before it; the report couldn't date it (the log's start header was
+  rotated out) so it couldn't check the USB log. Being checked: whether the Beacon left USB that time, and which
+  `PRINT_END` step does it (`M106 S0` on the new front 5015 fan, heaters off, `M84`), one at a time.
 - **A `FIRMWARE_RESTART` can leave Klipper without the Box:** after the 11-28 restart `box.cfg` was QIDI's no-Box
   template with the Box on USB. Power-cycle instead; `klipper_report.py` should say so (it calls these resets
   "a power flicker or a reset").
