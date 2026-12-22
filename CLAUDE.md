@@ -80,8 +80,10 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   loss, so the Beacon's USB serial port closed: it left USB that time too. 2026-12-14 tests: a Box load and a Box
   unload (after the wipe) each dropped it (gone 0.6 s); `PRINT_END`, the end G-code's park, the trash position, the
   Box motor alone, the extruder driver and motor, and the 5015 (unplugged) didn't; the PPS-CF mount doesn't conduct.
-  After rerouting the Beacon's own USB cable it took 4 load/unload cycles to drop. Lead: that cable or its plug
-  (unloads knock the toolhead into the cutter lever). After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
+  After rerouting the Beacon's own USB cable it took 4 load/unload cycles to drop. 2026-12-22: new Beacon cable,
+  then the Box moved to the USB 3.0 port the Beacon had used (port 4-1, the RK3328's xHCI) and the Box started
+  failing there constantly, so the lead is now that port. Being tried: Box and Beacon on the two USB 2.0 ports,
+  the 3.0 port empty. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
   boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
   carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
   trusted.
