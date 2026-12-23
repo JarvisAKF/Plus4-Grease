@@ -99,7 +99,12 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   printed rear cover, PLA, with a 30 mm fan) catches on QIDI's chute plunger at the back: at X82.5 Y324 the plunger
   doesn't push out as it should, and sliding over to X95 it snaps free; the Beacon dropped at that snap (watched).
   Every drop was during a load or unload, and each goes through `MOVE_TO_TRASH`, so the snag's jolt (or a static
-  discharge from it) is now the main suspect. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
+  discharge from it) was the main suspect. Then the owner's photos showed the chute scraper's top edge (shiny at the
+  edges, looks like metal) level with the Beacon board's underside, almost no gap: the owner thinks it touches the
+  board and shorts it. **Best lead so far:** it fits the chute-only drops, the 0.6 s resets, and new cables and ports
+  not helping; it doesn't explain the Box's two drops on the 3.0 port. The TPU washers above the board lower it by
+  0.4 mm, so they'd make it worse. Not confirmed: check for marks under the board, the gap with paper, then
+  insulate or clear the scraper and repeat the load/unload pairs. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
   boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
   carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
   trusted.
