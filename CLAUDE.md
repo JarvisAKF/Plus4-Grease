@@ -103,8 +103,10 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   edges, looks like metal) level with the Beacon board's underside, almost no gap: the owner thinks it touches the
   board and shorts it. **Best lead so far:** it fits the chute-only drops, the 0.6 s resets, and new cables and ports
   not helping; it doesn't explain the Box's two drops on the 3.0 port. The TPU washers above the board lower it by
-  0.4 mm, so they'd make it worse. Not confirmed: check for marks under the board, the gap with paper, then
-  insulate or clear the scraper and repeat the load/unload pairs. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
+  0.4 mm, so they'd make it worse. The Beacon plug's four solder joints stick out below the board, over the scraper.
+  The owner's scraper is the older one with two raised tabs; he trimmed them down and the photo shows a clear gap.
+  Second-hand, not checked: QIDI's newer scraper is flat, so only older scrapers with this Beacon mount would hit.
+  Not confirmed until 10 load/unload pairs and a full print pass. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
   boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
   carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
   trusted.
