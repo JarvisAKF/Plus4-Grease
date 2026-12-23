@@ -82,6 +82,13 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   `i2c_read_response` errors come after the shutdown. Bad timing, not hardware: power-cycle and retry; look for a fix
   if it repeats. `klipper_report.py` said "Nothing in Klipper's statistics"; it could compare that line with the send
   queue and name this.
+- **Klipper quit 3 s after a finished Beacon calibration, losing it unsaved (once, 2026-12-23 17:45 UTC): most likely
+  QIDI's `box_detect`.** That run had started without the Box (no `mcu_box1` in its Stats; a restart at 17:33:55, and the
+  Box's Klipper came up on USB at 17:33:58). After `G29`, `G31` and `M104 S0` all heaters went off, a dwell ran, and the
+  process ended with exit code 255 and no error in the log; systemd started it again. `box_detect.so` names
+  `gcode:request_restart`, `dwell`, `wait_moves` and `error_exit`, and no other module we have (1.7.1's) asks for that
+  exit. Not known: why it waited 11 minutes, idle spells included. So check that Klipper has `mcu mcu_box1` before
+  calibrating, and send `SAVE_CONFIG` straight after the last step.
 - **"Lost communication with MCU 'beacon'" at the end of prints** (owner's printer, from 2026-12-09), a few seconds
   after `PRINT_END` parks and switches fans, heaters and motors off. Dec 9: Linux saw the Beacon leave USB for 0.7 s.
   Dec 13 (after the 247 min print): `Finished SD card print`, then `b'Got EOF when reading from device'` and the
