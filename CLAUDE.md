@@ -74,6 +74,14 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
 - **"Timer too close" on `mcu`: fixed by a new toolhead cable.** It was most of 9 shutdowns in 5 days, also with
   Plus4 Grease uninstalled, with `mcu` alone resending (4208 / 30 bad in one print; `docs/plus4-notes.md`). With the
   new cable, a 247 min print (2026-12-13) finished with 0 resent / 0 bad on every board.
+- **"Timer too close" on `U_1` during a Beacon contact calibration (once, 2026-12-23 17:03 UTC): a Python garbage
+  collection in Klipper.** The log's `Reactor garbage collection:` line has a full (third number) collection starting
+  1 ms after the first Z step of a contact probe was sent; klippy's Python side then sent nothing for 177 ms, and the
+  second step went out 27 ms after it was due. Homing and probing moves are only sent about 0.1 s ahead (`DRIP_TIME`),
+  so they can't absorb that; prints buffer more. No resends, host load 0.3, no USB drop, and the Box's
+  `i2c_read_response` errors come after the shutdown. Bad timing, not hardware: power-cycle and retry; look for a fix
+  if it repeats. `klipper_report.py` said "Nothing in Klipper's statistics"; it could compare that line with the send
+  queue and name this.
 - **"Lost communication with MCU 'beacon'" at the end of prints** (owner's printer, from 2026-12-09), a few seconds
   after `PRINT_END` parks and switches fans, heaters and motors off. Dec 9: Linux saw the Beacon leave USB for 0.7 s.
   Dec 13 (after the 247 min print): `Finished SD card print`, then `b'Got EOF when reading from device'` and the
@@ -106,7 +114,7 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   0.4 mm, so they'd make it worse. The Beacon plug's four solder joints stick out below the board, over the scraper.
   The owner's scraper is the older one with two raised tabs; he trimmed them down and the photo shows a clear gap.
   Second-hand, not checked: QIDI's newer scraper is flat, so only older scrapers with this Beacon mount would hit.
-  Not confirmed until 10 load/unload pairs and a full print pass. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
+  The day's last drop (16:25 UTC) was before the trim. Not confirmed until 10 load/unload pairs and a full print pass. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
   boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
   carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
   trusted.
