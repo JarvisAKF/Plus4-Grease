@@ -88,7 +88,10 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   USB log shows the swap from the Dec 14 02:26 boot (Beacon on the 2.0 port 2-1.2): the Beacon dropped there once
   at 02:38 with its old cable, and not since outside `FIRMWARE_RESTART`s. So both the old cable and the 3.0 port
   look bad. 2026-12-22: Box and Beacon (new cable) on the two USB 2.0 ports, the 3.0 port empty: 5 load/unload
-  pairs clean; a full print's end unload is the last check. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
+  pairs clean, but the next print's start (2 min in, 00:18 UTC Dec 23) dropped the Beacon on the 2.0 port with
+  the new cable (gone 0.6 s; the Box on the same onboard hub stayed). So neither port nor cable is the root: the
+  Beacon resets. Next: the Beacon on a powered USB hub (its own 5 V; print start heats bed, chamber and hotend at
+  once, the heaviest load), and a ground wire from the hotend to the frame for static; then Beacon support. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
   boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
   carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
   trusted.
