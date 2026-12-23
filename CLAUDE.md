@@ -95,7 +95,11 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   2026-12-23: 0.4 mm TPU washers on both sides of the Beacon's screws (the screw heads touched the board); prints
   have run since (one canceled for a print fault, not a drop). Suspect static through the screws (PPS-CF may be
   dissipative beyond a meter's range; dry winter air; drops only while filament moved). Not confirmed until a
-  print's end unload and more load/unload pairs pass. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
+  print's end unload and more load/unload pairs pass. 2026-12-23, later: the toolhead (new plates and the owner's
+  printed rear cover, PLA, with a 30 mm fan) catches on QIDI's chute plunger at the back: at X82.5 Y324 the plunger
+  doesn't push out as it should, and sliding over to X95 it snaps free; the Beacon dropped at that snap (watched).
+  Every drop was during a load or unload, and each goes through `MOVE_TO_TRASH`, so the snag's jolt (or a static
+  discharge from it) is now the main suspect. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
   boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
   carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
   trusted.
