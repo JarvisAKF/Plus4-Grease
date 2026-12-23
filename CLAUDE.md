@@ -88,7 +88,12 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   process ended with exit code 255 and no error in the log; systemd started it again. `box_detect.so` names
   `gcode:request_restart`, `dwell`, `wait_moves` and `error_exit`, and no other module we have (1.7.1's) asks for that
   exit. Not known: why it waited 11 minutes, idle spells included. So check that Klipper has `mcu mcu_box1` before
-  calibrating, and send `SAVE_CONFIG` straight after the last step.
+  calibrating, and send `SAVE_CONFIG` straight after the last step. **Again the same day (about 18:20 UTC):** the
+  calibration saved at 18:04, and `SAVE_CONFIG`'s firmware restart reset the Box board, whose Klipper was back on USB
+  4 s later. The owner then started a print; Klipper restarted without resetting the boards, found `mcu` and `U_1`
+  still configured and `mcu_box1` not (so the run before had no Box), and stopped at "Can not update MCU 'U_1' config
+  as it is shutdown". Not known: what shut `U_1` down, and whether the print was stopped first. After any
+  `SAVE_CONFIG` or `FIRMWARE_RESTART`, power-cycle and check for `mcu mcu_box1` before printing.
 - **"Lost communication with MCU 'beacon'" at the end of prints** (owner's printer, from 2026-12-09), a few seconds
   after `PRINT_END` parks and switches fans, heaters and motors off. Dec 9: Linux saw the Beacon leave USB for 0.7 s.
   Dec 13 (after the 247 min print): `Finished SD card print`, then `b'Got EOF when reading from device'` and the
