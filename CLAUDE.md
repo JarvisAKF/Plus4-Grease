@@ -91,10 +91,20 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   pairs clean, but the next print's start (2 min in, 00:18 UTC Dec 23) dropped the Beacon on the 2.0 port with
   the new cable (gone 0.6 s; the Box on the same onboard hub stayed). So neither port nor cable is the root: the
   Beacon resets. Next: the Beacon on a powered USB hub (its own 5 V; print start heats bed, chamber and hotend at
-  once, the heaviest load), and a ground wire from the hotend to the frame for static; then Beacon support. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
+  once, the heaviest load), and a ground wire from the hotend to the frame for static; then Beacon support.
+  2026-12-23: 0.4 mm TPU washers on both sides of the Beacon's screws (the screw heads touched the board); prints
+  have run since (one canceled for a print fault, not a drop). Suspect static through the screws (PPS-CF may be
+  dissipative beyond a meter's range; dry winter air; drops only while filament moved). Not confirmed until a
+  print's end unload and more load/unload pairs pass. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
   boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
   carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
   trusted.
+- **`--balanced-chamber` can stop the heater with the air below target** (owner's printer, ASA, 2026-12-23): the
+  mean of GD32 x3 and `chamber_probe` read 66.2 °C (target 60, heater power 0) with the air thermistor at 54.8 °C
+  (56.0 max all print) and GD32 at 70.1 (74.0 max); the toolhead chip runs ~15 °C over the air with an ASA hotend.
+  The owner had the exhaust fan (P3) at 100 % to bring "chamber" down, which cooled the air further. Same weighting
+  as the released opt-in. Owner wants an automatic exhaust vent (`--chamber-vent`, P3 by overshoot); it must follow
+  the air (`chamber_probe`), not the mean, and the chamber reading itself needs rethinking first.
 - **A `FIRMWARE_RESTART` can leave Klipper without the Box:** after the 11-28 restart `box.cfg` was QIDI's no-Box
   template with the Box on USB. Power-cycle instead; `klipper_report.py` should say so (it calls these resets
   "a power flicker or a reset").
