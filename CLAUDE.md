@@ -88,11 +88,14 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   process ended with exit code 255 and no error in the log; systemd started it again. `box_detect.so` names
   `gcode:request_restart`, `dwell`, `wait_moves` and `error_exit`, and no other module we have (1.7.1's) asks for that
   exit. Not known: why it waited 11 minutes, idle spells included. So check that Klipper has `mcu mcu_box1` before
-  calibrating, and send `SAVE_CONFIG` straight after the last step. **Again the same day (about 18:20 UTC):** the
-  calibration saved at 18:04, and `SAVE_CONFIG`'s firmware restart reset the Box board, whose Klipper was back on USB
-  4 s later. The owner then started a print; Klipper restarted without resetting the boards, found `mcu` and `U_1`
-  still configured and `mcu_box1` not (so the run before had no Box), and stopped at "Can not update MCU 'U_1' config
-  as it is shutdown". Not known: what shut `U_1` down, and whether the print was stopped first. After any
+  calibrating, and send `SAVE_CONFIG` straight after the last step. **Again the same day (18:20 UTC), with the whole log:** the
+  calibration saved at 18:04, and `SAVE_CONFIG`'s firmware restart started Klipper 2 s before the Box's Klipper was back
+  on USB, so that run had no `mcu_box1`. A PPS print started at 18:08 ran its whole start (contact, mesh, nozzle at
+  340 °C) with no Beacon drop, then stopped itself at 18:19:43 with "Filament NOT present": without the Box, nothing had
+  loaded. About 7 s after that print ended all heaters went off and Klipper quit the same way, so `box_detect` seems to
+  hold its restart while a print runs. The new run found the Box, but stopped at "Can not update MCU 'U_1' config as it
+  is shutdown", because that kind of restart doesn't reset the boards. Not known: what shut `U_1` down in the 12 s
+  between. After any
   `SAVE_CONFIG` or `FIRMWARE_RESTART`, power-cycle and check for `mcu mcu_box1` before printing.
 - **"Lost communication with MCU 'beacon'" at the end of prints** (owner's printer, from 2026-12-09), a few seconds
   after `PRINT_END` parks and switches fans, heaters and motors off. Dec 9: Linux saw the Beacon leave USB for 0.7 s.
