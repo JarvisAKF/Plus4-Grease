@@ -90,7 +90,7 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   exit. Not known: why it waited 11 minutes, idle spells included. So check that Klipper has `mcu mcu_box1` before
   calibrating, and send `SAVE_CONFIG` straight after the last step. **Again the same day (18:20 UTC), with the whole log:** the
   calibration saved at 18:04, and `SAVE_CONFIG`'s firmware restart started Klipper 2 s before the Box's Klipper was back
-  on USB, so that run had no `mcu_box1`. A PPS print started at 18:08 ran its whole start (contact, mesh, nozzle at
+  on USB, so that run had no `mcu_box1`. A print started at 18:08 ran its whole start (contact, mesh, nozzle at
   340 °C) with no Beacon drop, then stopped itself at 18:19:43 with "Filament NOT present": without the Box, nothing had
   loaded. About 7 s after that print ended all heaters went off and Klipper quit the same way, so `box_detect` seems to
   hold its restart while a print runs. The new run found the Box, but stopped at "Can not update MCU 'U_1' config as it
