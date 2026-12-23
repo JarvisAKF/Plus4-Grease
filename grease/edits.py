@@ -59,6 +59,10 @@ BOX_CONTROL_CFG = _ours(BOX_CONTROL_FILE)
 # The Klipper module, in Klipper's extras folder (mks's; written with sudo as root's, mode 0644).
 BOX_CONTROL_MODULE = "~/klipper/klippy/extras/plus4_grease_box.py"
 BOX_CONTROL_PY = _ours("plus4_grease_box.py")
+BOX_CHECK_FILE = "plus4-grease-box-check.cfg"
+BOX_CHECK_CFG = _ours(BOX_CHECK_FILE)
+BOX_CHECK_MODULE = "~/klipper/klippy/extras/plus4_grease_box_check.py"
+BOX_CHECK_PY = _ours("plus4_grease_box_check.py")
 PLA_OFF = "variable_pla_drying: False\n"
 PLA_ON = "variable_pla_drying: True\n"
 BOX_TEMPLATES = ("~/cfg_with_1", "~/cfg_with_2", "~/cfg_with_3", "~/cfg_with_4")
@@ -559,5 +563,50 @@ FEATURES = (
             # 0.16.0 and 0.16.1's config file, written with Windows line endings (Klipper read it all the same).
             (BOX_CONTROL_FILE, "27f33dba5d6ea083c12d3f0a66773fd425fecc15ef0af396932a0bdb1eae7459"),
         ),
+    ),
+    Feature(
+        id="box_check",
+        title="No print while Klipper is missing the Box (install --box-check)",
+        detail=(
+            "Klipper sometimes starts without a Box that's plugged in, most often after SAVE_CONFIG or "
+            "FIRMWARE_RESTART, which reset the Box's board too. A print then heats and probes for ten minutes "
+            "and stops with \"Filament NOT present\". Adds a small Klipper module ({}) and {}, and a check in "
+            "PRINT_START before anything heats: with more Boxes on USB than in Klipper, the print doesn't start "
+            "and the message says to power-cycle. GREASE_BOX_CHECK in the console says how it stands, and "
+            "GREASE_BOX_CHECK SKIP=1 lets one print start from the outside spool."
+        ).format(BOX_CHECK_MODULE, BOX_CHECK_FILE),
+        source="Plus4 Grease's own, from a print on JarvisAKF's printer (klippy.log, 2026-12-23).",
+        edits=(
+            Edit(
+                file="printer.cfg",
+                find="[include timelapse.cfg]\n",
+                replace=(
+                    "[include timelapse.cfg]\n"
+                    "# Plus4 Grease (--box-check): no print while Klipper is missing the Box.\n"
+                    "[include {}]\n"
+                ).format(BOX_CHECK_FILE),
+            ),
+            Edit(
+                file="gcode_macro.cfg",
+                # Below box_dry_print_start's lines, so the two don't need each other's text. Nothing above it
+                # in PRINT_START heats or moves.
+                find=(
+                    "    CLEAR_PAUSE\n"
+                    "\n"
+                    "    {% set bedtemp = params.BED|int %}\n"
+                ),
+                replace=(
+                    "    CLEAR_PAUSE\n"
+                    "\n"
+                    "    # Plus4 Grease (--box-check): no print while Klipper is missing the Box.\n"
+                    "    {% if 'plus4_grease_box_check' in printer %}\n"
+                    "    _GREASE_BOX_CHECK\n"
+                    "    {% endif %}\n"
+                    "    {% set bedtemp = params.BED|int %}\n"
+                ),
+            ),
+        ),
+        files=((BOX_CHECK_MODULE, BOX_CHECK_PY), (BOX_CHECK_FILE, BOX_CHECK_CFG)),
+        option="box-check",
     ),
 )

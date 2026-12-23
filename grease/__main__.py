@@ -32,6 +32,9 @@ def main(argv=None):
     run.add_argument("--box-control", action="store_true",
                      help="also add Box slot motor control (Advance, Retract, Respool), used by the new Fluidd's "
                           "Box card; adds a Klipper module to ~/klipper/klippy/extras")
+    run.add_argument("--box-check", action="store_true",
+                     help="also refuse a print, before anything heats, while a Box is plugged in but Klipper "
+                          "started without it; adds a Klipper module to ~/klipper/klippy/extras")
     run.add_argument("--any-firmware", action="store_true", help=argparse.SUPPRESS)
     sub.add_parser("uninstall", help="put QIDI's stock text back")
     sub.add_parser("status", help="show what's applied")
@@ -79,7 +82,8 @@ def main(argv=None):
                                                  ("balanced-chamber", args.balanced_chamber),
                                                  ("box-dry", args.box_dry or args.box_dry_pla),
                                                  ("box-dry-pla", args.box_dry_pla),
-                                                 ("box-control", args.box_control)) if chosen]
+                                                 ("box-control", args.box_control),
+                                                 ("box-check", args.box_check)) if chosen]
             return install(paths, Klipper(), report, dry_run=args.dry_run, replace_own=args.replace_own_speeds,
                            options=options, firmware=soc_version)
         result = uninstall(paths, Klipper(), report, firmware=soc_version)

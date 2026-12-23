@@ -401,7 +401,7 @@ class RestartTests(unittest.TestCase):
     def test_box_control_writes_a_module(self):
         from grease import core, edits
         self.assertTrue(core.loads_modules([f for f in edits.FEATURES if f.id == "box_control"]))
-        self.assertFalse(core.loads_modules([f for f in edits.FEATURES if f.id != "box_control"]))
+        self.assertFalse(core.loads_modules([f for f in edits.FEATURES if f.id not in ("box_control", "box_check")]))
 
     def test_a_module_restarts_the_service(self):
         from grease import core

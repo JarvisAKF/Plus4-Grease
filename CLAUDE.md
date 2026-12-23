@@ -35,7 +35,7 @@ see and `docs/plus4-notes.md` for how QIDI's software behaves.
 ## Layout
 
 - `install.sh`: entry point on the printer (`install`, `uninstall`, `status`, `fluidd install|remove`, options like
-  `--dry-run`, `--box-dry`, `--box-dry-pla`, `--board-fan`, `--balanced-chamber`).
+  `--dry-run`, `--box-dry`, `--box-dry-pla`, `--box-control`, `--box-check`, `--board-fan`, `--balanced-chamber`).
 - `grease/`: `core.py` (plan, apply, revert, state), `edits.py` / `edits_v160.py` (the changes), `fluidd.py` (the
   Fluidd install: `BUILD` and `BUNDLE_SHA256` must match the zip), `klipper.py`, `system.py` (udev USB log), and the
   `.cfg` files it installs.
@@ -97,6 +97,8 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   is shutdown", because that kind of restart doesn't reset the boards. Not known: what shut `U_1` down in the 12 s
   between. After any
   `SAVE_CONFIG` or `FIRMWARE_RESTART`, power-cycle and check for `mcu mcu_box1` before printing.
+  0.17.0's `--box-check` (`grease/plus4_grease_box_check.py`) refuses such a print before anything heats; not on a
+  printer yet.
 - **"Lost communication with MCU 'beacon'" at the end of prints** (owner's printer, from 2026-12-09), a few seconds
   after `PRINT_END` parks and switches fans, heaters and motors off. Dec 9: Linux saw the Beacon leave USB for 0.7 s.
   Dec 13 (after the 247 min print): `Finished SD card print`, then `b'Got EOF when reading from device'` and the
@@ -129,7 +131,9 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   0.4 mm, so they'd make it worse. The Beacon plug's four solder joints stick out below the board, over the scraper.
   The owner's scraper is the older one with two raised tabs; he trimmed them down and the photo shows a clear gap.
   Second-hand, not checked: QIDI's newer scraper is flat, so only older scrapers with this Beacon mount would hit.
-  The day's last drop (16:25 UTC) was before the trim. Not confirmed until 10 load/unload pairs and a full print pass. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
+  The day's last drop (16:25 UTC) was before the trim. After the trim, a 2 h PPS-CF print with bed,
+  nozzle and chamber at their highest finished with no errors (owner's report, 2026-12-23), so a 5 V sag under heater
+  load is unlikely too. Still to do: 10 load/unload pairs. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
   boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
   carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
   trusted.
