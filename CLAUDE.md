@@ -99,43 +99,13 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   `SAVE_CONFIG` or `FIRMWARE_RESTART`, power-cycle and check for `mcu mcu_box1` before printing.
   0.17.0's `--box-check` (`grease/plus4_grease_box_check.py`) refuses such a print before anything heats; not on a
   printer yet.
-- **"Lost communication with MCU 'beacon'" at the end of prints** (owner's printer, from 2026-12-09), a few seconds
-  after `PRINT_END` parks and switches fans, heaters and motors off. Dec 9: Linux saw the Beacon leave USB for 0.7 s.
-  Dec 13 (after the 247 min print): `Finished SD card print`, then `b'Got EOF when reading from device'` and the
-  loss, so the Beacon's USB serial port closed: it left USB that time too. 2026-12-14 tests: a Box load and a Box
-  unload (after the wipe) each dropped it (gone 0.6 s); `PRINT_END`, the end G-code's park, the trash position, the
-  Box motor alone, the extruder driver and motor, and the 5015 (unplugged) didn't; the PPS-CF mount doesn't conduct.
-  After rerouting the Beacon's own USB cable it took 4 load/unload cycles to drop. 2026-12-22: new Beacon cable,
-  then the Box moved to the USB 3.0 port the Beacon had used (port 4-1, the RK3328's xHCI) and the Box started
-  failing there (twice in 30 min, 0.9 s each, with the Box's second internal hub; the Box board didn't reboot),
-  both times while the owner was loading or unloading, as with the Beacon there. Guess: that port's 5 V sags under
-  load, resetting what it powers (the bus-powered Beacon; the Box's hubs, not its separately powered board). The
-  USB log shows the swap from the Dec 14 02:26 boot (Beacon on the 2.0 port 2-1.2): the Beacon dropped there once
-  at 02:38 with its old cable, and not since outside `FIRMWARE_RESTART`s. So both the old cable and the 3.0 port
-  look bad. 2026-12-22: Box and Beacon (new cable) on the two USB 2.0 ports, the 3.0 port empty: 5 load/unload
-  pairs clean, but the next print's start (2 min in, 00:18 UTC Dec 23) dropped the Beacon on the 2.0 port with
-  the new cable (gone 0.6 s; the Box on the same onboard hub stayed). So neither port nor cable is the root: the
-  Beacon resets. Next: the Beacon on a powered USB hub (its own 5 V; print start heats bed, chamber and hotend at
-  once, the heaviest load), and a ground wire from the hotend to the frame for static; then Beacon support.
-  2026-12-23: 0.4 mm TPU washers on both sides of the Beacon's screws (the screw heads touched the board); prints
-  have run since (one canceled for a print fault, not a drop). Suspect static through the screws (PPS-CF may be
-  dissipative beyond a meter's range; dry winter air; drops only while filament moved). Not confirmed until a
-  print's end unload and more load/unload pairs pass. 2026-12-23, later: the toolhead (new plates and the owner's
-  printed rear cover, PLA, with a 30 mm fan) catches on QIDI's chute plunger at the back: at X82.5 Y324 the plunger
-  doesn't push out as it should, and sliding over to X95 it snaps free; the Beacon dropped at that snap (watched).
-  Every drop was during a load or unload, and each goes through `MOVE_TO_TRASH`, so the snag's jolt (or a static
-  discharge from it) was the main suspect. Then the owner's photos showed the chute scraper's top edge (shiny at the
-  edges, looks like metal) level with the Beacon board's underside, almost no gap: the owner thinks it touches the
-  board and shorts it. **Best lead so far:** it fits the chute-only drops, the 0.6 s resets, and new cables and ports
-  not helping; it doesn't explain the Box's two drops on the 3.0 port. The TPU washers above the board lower it by
-  0.4 mm, so they'd make it worse. The Beacon plug's four solder joints stick out below the board, over the scraper.
-  The owner's scraper is the older one with two raised tabs; he trimmed them down and the photo shows a clear gap.
-  Second-hand, not checked: QIDI's newer scraper is flat, so only older scrapers with this Beacon mount would hit.
-  The day's last drop (16:25 UTC) was before the trim. After the trim, a 2 h PPS-CF print with bed,
-  nozzle and chamber at their highest finished with no errors (owner's report, 2026-12-23), so a 5 V sag under heater
-  load is unlikely too. Still to do: 10 load/unload pairs. After a drop, power-cycle: a `FIRMWARE_RESTART` can't reset
-  boards Klipper hasn't connected to that run ("Failed automated reset of MCU 'mcu'"). The USB log's boot lines
-  carry the clock from before the time sync (a boot at 23:57 logged as 03:17), so its times around a boot can't be
+- **"Lost communication with MCU 'beacon'" (owner's printer, 2026-12-09 to 12-23): fixed by trimming the chute scraper.**
+  The older scraper's two raised tabs sat level with the Beacon board's underside and most likely shorted it each time
+  the toolhead went to the chute. Since the trim: two calibrations, a 2 h PPS-CF print with bed, nozzle and chamber at
+  their highest, and 10 load/unload pairs, no drops (owner's reports, 2026-12-23 and 12-24). A new cable, other USB
+  ports and washers hadn't stopped it. History and what isn't explained: `docs/plus4-notes.md`. After a drop,
+  power-cycle: a `FIRMWARE_RESTART` can't reset boards Klipper hasn't connected to that run ("Failed automated reset of
+  MCU 'mcu'"). The USB log's boot lines carry the clock from before the time sync, so its times around a boot can't be
   trusted.
 - **`--balanced-chamber` can stop the heater with the air below target** (owner's printer, ASA, 2026-12-23): the
   mean of GD32 x3 and `chamber_probe` read 66.2 °C (target 60, heater power 0) with the air thermistor at 54.8 °C
