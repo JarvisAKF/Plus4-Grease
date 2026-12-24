@@ -164,8 +164,9 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   the gear by hand 10-15 mm to the sensor, then winding until it just shows. Plus 5 defaults: positive = feed,
   respool 250 mm/s, prepare -350 mm at 100 mm/s. On the Plus 4 the sign matches (positive = feed).
 - **Installer or own firmware (owner's question, 2026-12-23):** first a one-step installer on top of QIDI's firmware,
-  from a USB stick if QIDI's updater accepts a package that isn't QIDI's (not known; `makerbase-automount` and `xindi`
-  not read yet), else a Windows program over the network. Don't try it on the owner's printer without a recovery plan. A
+  from a USB stick if QIDI's updater accepts a package that isn't QIDI's, else a Windows program over the network.
+  `xindi` runs `dpkg -i` on the stick's files with no signature check in its strings; when and after what checks isn't
+  known (`docs/plus4-notes.md`), so read the program (in QIDI's V2.1.1 release) before trying anything. Don't try it on the owner's printer without a recovery plan. A
   firmware without QIDI's software would start from Happy Hare, which lists the QIDI Box as supported;
   `AMoo-Miki/plus4-mainline-mods` (GPL-3.0) runs it on a Plus 4 with the Box's stock firmware (one printer; its notes
   say multicolor purging is untested). Not needed for either: `RuntimeRangerVS/WarRigFirmwareMod-QidiQ2` (Q2). Its
