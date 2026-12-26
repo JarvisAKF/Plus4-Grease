@@ -109,7 +109,7 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   trusted.
 - **Knock at the chute during Box unloads (owner's printer, 2026-12-24 to 12-26): fixed by letting one tooth out of both
   X/Y belts.** They had been tightened a tooth when the toolhead was rebuilt; a 200 mm square measured 200.8, so the head
-  went about 1.3 mm too far back at Y324. Now 200.22 on both axes, and QIDI's stock move there is quiet. For anything
+  went about 1.3 mm too far back at Y324. Now 200.22, then 200.08, on both axes, and QIDI's stock move there is quiet. For anything
   that touches at the far end of an axis, measure a large print first. Details: `docs/plus4-notes.md`.
 - **`--balanced-chamber` can stop the heater with the air below target** (owner's printer, ASA, 2026-12-23): the
   mean of GD32 x3 and `chamber_probe` read 66.2 °C (target 60, heater power 0) with the air thermistor at 54.8 °C
