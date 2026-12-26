@@ -107,6 +107,10 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   power-cycle: a `FIRMWARE_RESTART` can't reset boards Klipper hasn't connected to that run ("Failed automated reset of
   MCU 'mcu'"). The USB log's boot lines carry the clock from before the time sync, so its times around a boot can't be
   trusted.
+- **Knock at the chute during Box unloads (owner's printer, 2026-12-24 to 12-26): fixed by letting one tooth out of both
+  X/Y belts.** They had been tightened a tooth when the toolhead was rebuilt; a 200 mm square measured 200.8, so the head
+  went about 1.3 mm too far back at Y324. Now 200.22 on both axes, and QIDI's stock move there is quiet. For anything
+  that touches at the far end of an axis, measure a large print first. Details: `docs/plus4-notes.md`.
 - **`--balanced-chamber` can stop the heater with the air below target** (owner's printer, ASA, 2026-12-23): the
   mean of GD32 x3 and `chamber_probe` read 66.2 °C (target 60, heater power 0) with the air thermistor at 54.8 °C
   (56.0 max all print) and GD32 at 70.1 (74.0 max); the toolhead chip runs ~15 °C over the air with an ASA hotend.
