@@ -111,6 +111,10 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   X/Y belts.** They had been tightened a tooth when the toolhead was rebuilt; a 200 mm square measured 200.8, so the head
   went about 1.3 mm too far back at Y324. Now 200.22, then 200.08, on both axes, and QIDI's stock move there is quiet. For anything
   that touches at the far end of an axis, measure a large print first. Details: `docs/plus4-notes.md`.
+- **"Lost communication with MCU 'mcu_box1'" mid-print (owner's printer, 2026-12-31): electrical noise on the printer's own
+  USB hub, by the kernel log** (`usb2-port1: disabled by hub (EMI?)`). The Beacon and the Box dropped together for 2 s; the
+  Box kept its power. Same pattern on 11-27 and 12-06. Source not found; the owner is reseating QIDI's Box adapter and cable.
+  Next time, get `dmesg` before powering off. Details: `docs/plus4-notes.md`.
 - **`--balanced-chamber` can stop the heater with the air below target** (owner's printer, ASA, 2026-12-23): the
   mean of GD32 x3 and `chamber_probe` read 66.2 °C (target 60, heater power 0) with the air thermistor at 54.8 °C
   (56.0 max all print) and GD32 at 70.1 (74.0 max); the toolhead chip runs ~15 °C over the air with an ASA hotend.
