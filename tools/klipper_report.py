@@ -622,6 +622,41 @@ def usb_around(events, session, when):
     return covered, [(e, e.epoch - moment) for e in near], outages(events)
 
 
+CLOCK_SLIP = 1800.0  # how far apart Klipper's clock and the USB log's can be after a power-on, in seconds
+PRINTER_HUB = "1a40/101/"  # the USB hub on the Plus 4's mainboard; the Box's hubs are 1a40/801
+
+
+def usb_board_event(event, board):
+    """True when a USB event is about this Klipper board (the Box or the Beacon)."""
+    name = "QIDI_BOX" if board.startswith("mcu_box") else board.upper()
+    return name in event.name.upper()
+
+
+def printer_hub_drop(events, gone):
+    """True when the printer's own USB hub left USB within 1.5 s of this device: the hub's link failed and took
+    everything plugged into it along."""
+    return any(e.action == "remove" and e.ids.startswith(PRINTER_HUB) and abs(e.epoch - gone.epoch) <= 1.5
+               for e in events)
+
+
+PRINTER_HUB_TEXT = (" The printer's own USB hub dropped at the same moment, so the fault is on that hub's link, not in one "
+                    "board. Before powering off, `sudo dmesg -T | grep -i usb` can say why ('disabled by hub (EMI?)' "
+                    "points to electrical noise).")
+
+
+def usb_clock_slip(events, session, when, board):
+    """(event, seconds) for the board's USB disconnect nearest a shutdown but outside the usual window, or None.
+
+    The printer has no clock battery. Klipper's times are counted from its start line, which can be written before
+    the clock is synced, while the USB log uses the clock at each event, so one moment can carry two times."""
+    if not events or when is None or session.epoch is None:
+        return None
+    moment = session.epoch + when - session.mono
+    found = [(e, e.epoch - moment) for e in events
+             if e.action == "remove" and usb_board_event(e, board) and abs(e.epoch - moment) <= CLOCK_SLIP]
+    return min(found, key=lambda pair: abs(pair[1])) if found else None
+
+
 def usb_text(event, offset=None):
     what = {"add": "connected", "remove": "disconnected"}.get(event.action, event.action)
     timing = ""
@@ -651,9 +686,9 @@ def late_resend(receives):
     return shutdown[-1][0] - replies[first][0]
 
 
-def explain(message, before, session, usb=(False, [], []), receives=(), eof=False):
+def explain(message, before, session, usb=(False, [], []), receives=(), eof=False, usb_events=None, when=None):
     """Plain findings for one shutdown, from the Stats lines just before it, the board's last replies, the
-    USB events around it, and whether Klipper saw the board's serial port close (eof)."""
+    USB events around it, whether Klipper saw the board's serial port close (eof), and the whole USB log."""
     s = summarize(before, session)
     covered, near = usb[0], usb[1]
     named = NAMED_MCU.search(message)
@@ -715,12 +750,22 @@ def explain(message, before, session, usb=(False, [], []), receives=(), eof=Fals
             back = [o for o in usb[2] if any(o[0] is e for e, _ in removed)] if len(usb) > 2 else []
             findings.insert(0, "Linux saw a USB disconnect just before: " + "; ".join(
                 usb_text(e, dt) for e, dt in removed) + ". The board was switched off, unplugged, lost power, "
-                "or reset; Klipper then lost it." + "".join(" " + outage_text(*o) + "." for o in back))
+                "or reset; Klipper then lost it." + "".join(" " + outage_text(*o) + "." for o in back) + (
+                    PRINTER_HUB_TEXT if printer_hub_drop(usb_events or (), removed[0][0]) else ""))
         elif "Lost communication" in message and eof:
             findings.insert(0, "Klipper's serial port to board '{}' closed under it ('{}'): Linux removed the "
                             "device, so the board {}.".format(board, EOF_LINE, "left USB: it was reset, lost "
                             "power, or its USB cable or plug lost contact" if usb_board else
                             "or its serial adapter went away"))
+        elif "Lost communication" in message and usb_board and usb_clock_slip(usb_events, session, when, board):
+            gone, slip = usb_clock_slip(usb_events, session, when, board)
+            back = [o for o in usb[2] if o[0] is gone] if len(usb) > 2 else []
+            findings.insert(0, "The USB log has {} {:.0f} s {} this. That's probably the same moment: the printer has no "
+                            "clock battery, so after a power-on Klipper's times can be off from the USB log's.{}{}".format(
+                                usb_text(gone).replace(" disconnected on", " disconnecting on"), abs(slip),
+                                "after" if slip > 0 else "before",
+                                "".join(" " + outage_text(*o) + "." for o in back),
+                                PRINTER_HUB_TEXT if printer_hub_drop(usb_events, gone) else ""))
         elif "Lost communication" in message and usb_board and covered and not (host_busy or link_trouble):
             findings.append("Board '{}' stopped answering, but Linux saw no USB device disconnect around it, "
                             "so it stayed connected to the mainboard: the board itself stopped responding (a firmware "
@@ -894,7 +939,7 @@ def main(argv=None):
                 "{:.0f} min".format(down / 60) if down < 5400 else "{:.1f} h".format(down / 3600),
                 time.strftime("%b %d %H:%M:%S %Z", time.localtime(later[0].epoch))))
         usb = usb_around(usb_events, session, when)
-        for finding in explain(text, before, session, usb, receives, eof):
+        for finding in explain(text, before, session, usb, receives, eof, usb_events, when):
             report("    - " + finding)
         others = [(e, dt) for e, dt in usb[1] if not (e.action == "remove" and "Lost communication" in text)]
         for event, offset in others:

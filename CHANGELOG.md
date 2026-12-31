@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.1
+- **`klipper_report.py` no longer blames the Box for a USB drop its clock hid.** The printer has no clock battery, so after a power-on Klipper's times can be off from the USB log's. On the owner's printer they were 69 s apart, and a lost Box was reported as "a firmware fault or a hang" while the USB log had it disconnecting. The report now looks for the board's disconnect up to 30 minutes away before saying it stayed connected, and says when the two are probably the same moment.
+- It also says when the printer's own USB hub dropped and took every board on it along, and which command shows why before the power goes off.
+
 ## 0.17.0
 - **No print while Klipper is missing the Box** (`install --box-check`). `SAVE_CONFIG` and `FIRMWARE_RESTART` reset the Box's board along with the others, and Klipper can start before the board is back on USB, so it runs without the Box. On the owner's printer, a print started like that heated, probed and scanned for 11 minutes, then stopped with "Filament NOT present", because the Box had never loaded anything. `PRINT_START` now checks before anything heats: if more Boxes are plugged in than Klipper has, the print doesn't start, and the message says to switch the printer off and on. `GREASE_BOX_CHECK` in the console says whether Klipper has the Box, and `GREASE_BOX_CHECK SKIP=1` lets one print start without it, from the outside spool. It adds a small Klipper module, `plus4_grease_box_check`, so `install` restarts the klipper service; `uninstall` takes it all out. Not on 1.6.0, which has no Box. Not tried on a printer yet.
 

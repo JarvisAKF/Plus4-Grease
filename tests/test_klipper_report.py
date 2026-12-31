@@ -434,6 +434,39 @@ Transition to shutdown state: MCU 'mcu' shutdown: Timer too close"""
         out = self.box_log().run_with_usb([self.START_LINE])
         self.assertIn("Linux saw no USB device disconnect around it, so it stayed connected to the mainboard", out)
 
+    HUB_DROP = (("remove", 0.0, "2-1.2 4d8/e72b/2010 Beacon Beacon RevH"),
+                ("remove", 0.0, "2-1.4.1.2 1d50/614e/100 Klipper QIDI_BOX_V1_1.1.1"),
+                ("remove", 0.1, "2-1.4 1a40/801/100 -"),
+                ("remove", 0.1, "2-1 1a40/101/111 -"),
+                ("add", 0.4, "2-1 1a40/101/111 USB 2.0 Hub"),
+                ("add", 2.3, "2-1.4.1.2 1d50/614e/100 Klipper QIDI_BOX_V1_1.1.1"))
+
+    def hub_drop(self, epoch):
+        return [self.START_LINE] + ["2026-11-21T15:40:29.000Z {:.3f} {} {}".format(epoch + dt, action, rest)
+                                    for action, dt, rest in self.HUB_DROP]
+
+    def test_usb_disconnect_on_a_clock_69_s_ahead_isnt_a_hang(self):
+        # 2026-12-31 on JarvisAKF's printer: Klipper's start line was written before the clock was synced, so its
+        # shutdown read 69 s before the USB log's disconnect, and the report blamed the Box's firmware.
+        out = self.box_log().run_with_usb(self.hub_drop(1795297230.0 + 69))
+        self.assertIn("The USB log has Klipper QIDI_BOX_V1_1.1.1 disconnecting on USB port 2-1.4.1.2 69 s after this. "
+                      "That's probably the same moment", out)
+        self.assertIn("The printer's own USB hub dropped at the same moment", out)
+        self.assertNotIn("a firmware fault or a hang", out)
+
+    def test_printer_hub_drop_is_named(self):
+        out = self.box_log().run_with_usb(self.hub_drop(1795297229.4))
+        self.assertIn("Linux saw a USB disconnect just before", out)
+        self.assertIn("The printer's own USB hub dropped at the same moment", out)
+
+    def test_another_boards_disconnect_minutes_away_isnt_matched(self):
+        out = self.box_log().run_with_usb([
+            self.START_LINE,
+            "2026-11-21T15:42:09.000Z 1795297329.000 remove 2-1.2 4d8/e72b/2010 Beacon Beacon RevH",
+        ])
+        self.assertIn("Linux saw no USB device disconnect around it", out)
+        self.assertNotIn("probably the same moment", out)
+
     def test_without_the_usb_log(self):
         out = self.box_log().run_with_usb(None)
         self.assertIn("No USB event log yet", out)
