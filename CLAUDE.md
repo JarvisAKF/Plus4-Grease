@@ -113,7 +113,9 @@ keep the tests passing. Docs are plain and short, and say what was verified on a
   that touches at the far end of an axis, measure a large print first. Details: `docs/plus4-notes.md`.
 - **"Lost communication with MCU 'mcu_box1'" mid-print (owner's printer, 2026-12-31): electrical noise on the printer's own
   USB hub, by the kernel log** (`usb2-port1: disabled by hub (EMI?)`). The Beacon and the Box dropped together for 2 s; the
-  Box kept its power. Same pattern on 11-27 and 12-06. Source not found; the owner is reseating QIDI's Box adapter and cable.
+  Box kept its power. Same pattern on 11-27 and 12-06. Source not proven; first suspect is a
+  Sunlu S4 dryer that starts by itself on the same power. The owner is adding ferrites to the Box cable; moving the dryer
+  to another breaker was suggested.
   Next time, get `dmesg` before powering off. Details: `docs/plus4-notes.md`.
 - **`--balanced-chamber` can stop the heater with the air below target** (owner's printer, ASA, 2026-12-23): the
   mean of GD32 x3 and `chamber_probe` read 66.2 °C (target 60, heater power 0) with the air thermistor at 54.8 °C
